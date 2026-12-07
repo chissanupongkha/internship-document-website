@@ -99,6 +99,7 @@ urlpatterns = [
     path('students/<int:pk>/', status_views.student_detail, name='student_detail'),
     path('students/<int:pk>/edit/', status_views.student_form, name='student_edit'),
     path('students/<int:pk>/delete/', status_views.student_delete, name='student_delete'),
+    path('enrollments/', status_views.enrollment_list, name='enrollment_list'),
     path('enrollments/<int:pk>/delete/', status_views.enrollment_delete, name='enrollment_delete'),
 
 ]

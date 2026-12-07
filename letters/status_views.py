@@ -25,6 +25,7 @@ from django.views.decorators.http import require_POST
 
 from .decorators import admin_required, get_role, staff_required
 from .docgen import H_COMPANY, H_PERIOD, normalize_letter_type
+from .names import clean as names_clean, join_name, split_full_name, strip_prefix
 from .models import (
     ChangeLog,
     Course,
@@ -613,7 +614,8 @@ def student_list(request):
     year = request.GET.get('year', '').strip()
     students = Student.objects.prefetch_related('enrollments__course')
     if q:
-        students = students.filter(Q(student_id__icontains=q) | Q(display_name__icontains=q))
+        students = students.filter(Q(student_id__icontains=q) | Q(display_name__icontains=q)
+                                   | Q(first_name__icontains=q) | Q(last_name__icontains=q))
     if year:
         students = students.filter(year=year)
     page = Paginator(students, PAGE_SIZE).get_page(request.GET.get('page'))
@@ -629,12 +631,43 @@ def student_list(request):
 
 
 @staff_required
+def enrollment_list(request):
+    """All registrations (student x subject x semester) with filters."""
+    q = request.GET.get('q', '').strip()
+    semester = request.GET.get('semester', '').strip()
+    course_id = request.GET.get('course', '').strip()
+    year = request.GET.get('year', '').strip()
+    rows = Enrollment.objects.select_related('student', 'course')
+    if q:
+        rows = rows.filter(Q(student__student_id__icontains=q) | Q(student__display_name__icontains=q)
+                           | Q(student__first_name__icontains=q) | Q(student__last_name__icontains=q))
+    if semester:
+        rows = rows.filter(semester=semester)
+    if course_id.isdigit():
+        rows = rows.filter(course_id=int(course_id))
+    if year:
+        rows = rows.filter(student__year=year)
+    total = rows.count()
+    page = Paginator(rows, PAGE_SIZE).get_page(request.GET.get('page'))
+    params = request.GET.copy()
+    params.pop('page', None)
+    return render(request, 'letters/enrollment_list.html', {
+        'page': page, 'total': total, 'q': q, 'semester': semester, 'course_id': course_id, 'year': year,
+        'semesters': Enrollment.objects.order_by('-semester').values_list('semester', flat=True).distinct(),
+        'courses': Course.objects.all(),
+        'querystring': params.urlencode(),
+    })
+
+
+@staff_required
 def student_form(request, pk=None):
     student = get_object_or_404(Student, pk=pk) if pk else None
     courses = Course.objects.all()
     form = {
         'student_id': student.student_id if student else '',
-        'display_name': student.display_name if student else '',
+        'first_name': student.first_name if student else '',
+        'middle_name': (student.middle_name or '') if student else '',
+        'last_name': student.last_name if student else '',
         'email': student.email if student else '',
         'year': student.year if student else '',
         'semester': '',
@@ -645,7 +678,9 @@ def student_form(request, pk=None):
     if request.method == 'POST':
         form.update({
             'student_id': request.POST.get('student_id', '').strip(),
-            'display_name': request.POST.get('display_name', '').strip(),
+            'first_name': names_clean(request.POST.get('first_name')),
+            'middle_name': names_clean(request.POST.get('middle_name')),
+            'last_name': names_clean(request.POST.get('last_name')),
             'email': request.POST.get('email', '').strip(),
             'year': request.POST.get('year', '').strip(),
             'semester': request.POST.get('semester', '').strip(),
@@ -659,8 +694,10 @@ def student_form(request, pk=None):
             errors.append("Email address is not valid.")
         if form['year'] and form['year'] not in VALID_YEARS:
             errors.append("Year must be 1-4.")
-        if not form['display_name']:
-            errors.append("Student name is required.")
+        if not form['first_name']:
+            errors.append("First name is required.")
+        if not form['last_name']:
+            errors.append("Last name is required.")
         clash = Student.objects.filter(student_id=form['student_id'])
         if student:
             clash = clash.exclude(pk=student.pk)
@@ -682,7 +719,9 @@ def student_form(request, pk=None):
                 if student is None:
                     student = Student()
                 student.student_id = form['student_id']
-                student.display_name = form['display_name']
+                student.first_name = form['first_name']
+                student.middle_name = form['middle_name'] or None
+                student.last_name = form['last_name']
                 student.email = form['email']
                 student.year = form['year']
                 student.save()
@@ -772,6 +811,9 @@ def enrollment_delete(request, pk):
 IMPORT_ALIASES = {
     'student_id': ['studentid', 'id', 'รหัสนักศึกษา', 'รหัส'],
     'name': ['name', 'fullname', 'displayname', 'ชื่อ', 'ชื่อนามสกุล', 'ชื่อสกุล'],
+    'first_name': ['firstname', 'givenname', 'ชื่อจริง', 'ชื่อต้น'],
+    'middle_name': ['middlename', 'ชื่อกลาง'],
+    'last_name': ['lastname', 'surname', 'familyname', 'นามสกุล'],
     'year': ['year', 'ชั้นปี', 'ปี'],
     'email': ['email', 'อีเมล'],
     'semester': ['semester', 'ภาคเรียน', 'เทอม'],
@@ -835,8 +877,11 @@ def _import_students_table(df, default_semester, commit):
         for field, aliases in IMPORT_ALIASES.items():
             if field not in col and key in aliases:
                 col[field] = header
-    if 'student_id' not in col or 'name' not in col:
-        return {'error': "The file needs at least a student ID column and a name column."}
+    if 'last_name' in col and 'first_name' not in col and 'name' in col:
+        col['first_name'] = col.pop('name')       # a "ชื่อ" column next to a last-name column is the first name
+    has_parts = 'first_name' in col
+    if 'student_id' not in col or not (has_parts or 'name' in col):
+        return {'error': "The file needs a student ID column and a name column (or first name and last name columns)."}
 
     def cell(row, field):
         return str(row.get(col[field], '') if field in col else '').strip()
@@ -851,7 +896,13 @@ def _import_students_table(df, default_semester, commit):
     with transaction.atomic():
         for idx, row in enumerate(df.to_dict(orient='records')):
             line = idx + 2        # row number as shown in Excel (header = row 1)
-            sid, name = cell(row, 'student_id'), cell(row, 'name')
+            sid = cell(row, 'student_id')
+            if has_parts:
+                first, middle = strip_prefix(cell(row, 'first_name')), names_clean(cell(row, 'middle_name'))
+                last, check = names_clean(cell(row, 'last_name')), False
+            else:
+                first, middle, last, check = split_full_name(cell(row, 'name'))
+            name = join_name(first, middle, last)
 
             if not sid:
                 problems.append(_problem(line, 'skip', name or '(no ID)', "Student ID is empty - row not imported"))
@@ -869,7 +920,12 @@ def _import_students_table(df, default_semester, commit):
                 name = seen[sid][1]
             seen.setdefault(sid, (line, name))
 
-            student, created = Student.objects.get_or_create(student_id=sid, defaults={'display_name': name})
+            student, created = Student.objects.get_or_create(
+                student_id=sid,
+                defaults={'display_name': name, 'first_name': first, 'middle_name': middle or None, 'last_name': last})
+            if check and not has_parts:
+                problems.append(_problem(line, 'warn', sid,
+                    f"Name '{name}' was split as first '{first}', middle '{middle or '-'}', last '{last or '-'}' - please check"))
             if created:
                 new_ids.add(sid)
             else:

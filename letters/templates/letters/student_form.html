@@ -21,8 +21,18 @@
                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm font-mono focus:ring-1 focus:ring-[#3F7A62]">
       </div>
       <div>
-        <label class="block text-xs font-semibold text-gray-600 mb-1">Name *</label>
-        <input type="text" name="display_name" required value="{{ form.display_name }}"
+        <label class="block text-xs font-semibold text-gray-600 mb-1">First name *</label>
+        <input type="text" name="first_name" required maxlength="100" value="{{ form.first_name }}"
+               class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-[#3F7A62]">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-gray-600 mb-1">Middle name <span class="font-normal text-gray-400">(optional)</span></label>
+        <input type="text" name="middle_name" maxlength="100" value="{{ form.middle_name }}"
+               class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-[#3F7A62]">
+      </div>
+      <div>
+        <label class="block text-xs font-semibold text-gray-600 mb-1">Last name *</label>
+        <input type="text" name="last_name" required maxlength="100" value="{{ form.last_name }}"
                class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-[#3F7A62]">
       </div>
       <div>

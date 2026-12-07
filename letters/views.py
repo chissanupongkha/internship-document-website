@@ -27,6 +27,7 @@ from django.views.decorators.clickjacking import xframe_options_sameorigin
 from django.views.decorators.http import require_POST
 
 from .decorators import admin_required, get_role, staff_required
+from .names import join_name
 from datetime import datetime
 from .docgen import (
     bake_logo_into_template,
@@ -39,6 +40,8 @@ from .docgen import (
     H_FIRST_NAME,
     H_INTERN_POSITION,
     H_LAST_NAME,
+    H_MIDDLE_NAME,
+    H_MIDDLE_NAME,
     H_LETTER_TYPE,
     H_PERIOD,
     H_PREFIX,
@@ -548,8 +551,9 @@ def upload(request):
 
         prefix = _get_val(row, *H_PREFIX)
         first_name = _get_val(row, *H_FIRST_NAME)
+        middle_name = _get_val(row, *H_MIDDLE_NAME)
         last_name = _get_val(row, *H_LAST_NAME)
-        full_name = f"{prefix} {first_name} {last_name}".strip()
+        full_name = join_name(prefix, first_name, middle_name, last_name)
 
         combo_key = (s_id, l_type, course, sem_val)
 

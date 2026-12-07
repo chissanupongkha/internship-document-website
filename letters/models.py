@@ -284,12 +284,24 @@ class Course(models.Model):
 
 class Student(models.Model):
     student_id = models.CharField(max_length=50, unique=True)
-    display_name = models.CharField(max_length=255)
+    first_name = models.CharField(max_length=100, blank=True, default='')
+    middle_name = models.CharField(max_length=100, null=True, blank=True)   # optional
+    last_name = models.CharField(max_length=100, blank=True, default='')
+    display_name = models.CharField(max_length=255)              # kept in step with the three name parts
     email = models.EmailField(blank=True)
     year = models.CharField(max_length=50, blank=True)           # study year, e.g. "3"
 
     class Meta:
         ordering = ['student_id']
+
+    def save(self, *args, **kwargs):
+        from .names import join_name
+        composed = join_name(self.first_name, self.middle_name, self.last_name)
+        if composed:
+            self.display_name = composed
+        if not self.middle_name:
+            self.middle_name = None
+        super().save(*args, **kwargs)
 
     def __str__(self):
         return f"{self.student_id} {self.display_name}"

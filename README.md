@@ -5,6 +5,18 @@ letters as .docx files (with the Mahidol University seal on the letterhead)
 → download as a zip. All uploads and generated documents are stored in
 PostgreSQL/media, not sessions — safe for multiple staff using it at once.
 
+## Services
+
+PostgreSQL is the only service. There is no Neon, Cloudflare R2 or Brevo:
+
+- Database: `DATABASE_URL` or the `DB_*` variables (see `.env.example`).
+- Files (templates, logos, generated and signed letters): local disk under
+  `MEDIA_ROOT`. Mount a volume there in production. Files are served only
+  to logged-in staff.
+- Email: any SMTP server through `EMAIL_HOST` and friends; with no
+  `EMAIL_HOST` set, emails are printed to the console.
+- `docker compose up --build` starts PostgreSQL and the app together.
+
 ## Setup
 
 1. Create a Postgres database (or update the env vars below to point at

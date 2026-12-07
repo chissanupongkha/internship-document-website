@@ -32,6 +32,8 @@ from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
 from docx2pdf import convert
 from docxtpl import DocxTemplate
+
+from .names import join_name
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 
@@ -65,6 +67,7 @@ H_COURSE = ('โปรดเลือกรายวิชาของการ�
 H_STUDENT_ID = ('รหัสนักศึกษา (เช่น 6587999)', 'รหัสนักศึกษา')
 H_PREFIX = ('คำนำหน้าชื่อ',)
 H_FIRST_NAME = ('ชื่อ (ภาษาไทย)', 'ชื่อ')
+H_MIDDLE_NAME = ('ชื่อกลาง (ภาษาไทย)', 'ชื่อกลาง', 'Middle Name')   # optional
 H_LAST_NAME = ('นามสกุล (ภาษาไทย)', 'นามสกุล')
 H_YEAR_LEVEL = ('ชั้นปีที่',)
 H_YEAR = H_YEAR_LEVEL  # ตัวแปร Alias เพื่อรองรับการนำเข้าจาก views.py
@@ -103,6 +106,8 @@ AVAILABLE_SOURCE_FIELDS = [
     ('student_name', 'ชื่อ-นามสกุล นักศึกษา'),
     ('prefix', 'คำนำหน้าชื่อ'),
     ('first_name', 'ชื่อจริง'),
+    ('middle_name', 'ชื่อกลาง (ถ้าไม่มี จะเป็นค่าว่าง)'),
+    ('given_name', 'ชื่อจริง + ชื่อกลาง (ไม่เว้นช่องว่างเกิน)'),
     ('last_name', 'นามสกุล'),
     ('year_level', 'ชั้นปีที่'),
     ('company', 'ชื่อหน่วยงาน/บริษัท'),
@@ -609,8 +614,9 @@ def _full_name(row):
     if isinstance(row, dict):
         prefix = _get_val(row, *H_PREFIX)
         first_name = _get_val(row, *H_FIRST_NAME)
+        middle_name = _get_val(row, *H_MIDDLE_NAME)
         last_name = _get_val(row, *H_LAST_NAME)
-        return f"{prefix}{first_name} {last_name}".strip()
+        return f"{prefix}{join_name(first_name, middle_name, last_name)}".strip()
     return getattr(row, 'display_name', '')
 
 
@@ -848,6 +854,8 @@ def _build_template_context(row_or_record, kind, ref_no="___"):
         'full_name': student_name,
         'prefix': _get_val(r_dict, *H_PREFIX),
         'first_name': _get_val(r_dict, *H_FIRST_NAME),
+        'middle_name': _get_val(r_dict, *H_MIDDLE_NAME),
+        'given_name': join_name(_get_val(r_dict, *H_FIRST_NAME), _get_val(r_dict, *H_MIDDLE_NAME)),
         'last_name': _get_val(r_dict, *H_LAST_NAME),
         'year_level': _get_val(r_dict, *H_YEAR_LEVEL),
         'company': company,

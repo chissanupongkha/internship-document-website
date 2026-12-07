@@ -1,0 +1,64 @@
+{% extends 'letters/base.html' %}
+{% block title %}Enrollments — Internship Letter Generator{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <h1 class="text-xl font-semibold">Enrollments</h1>
+  <p class="text-sm text-gray-500">Which student registered which subject in which semester. {{ total }} registration{{ total|pluralize }} found.</p>
+</div>
+
+<form method="get" class="mb-3 flex flex-wrap gap-2">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search student ID or name…"
+         class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-64 focus:ring-1 focus:ring-[#3F7A62]">
+  <select name="semester" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+    <option value="">All semesters</option>
+    {% for s in semesters %}<option value="{{ s }}" {% if semester == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="course" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+    <option value="">All subjects</option>
+    {% for c in courses %}<option value="{{ c.id }}" {% if course_id == c.id|stringformat:"s" %}selected{% endif %}>{{ c.code }} {{ c.name }}</option>{% endfor %}
+  </select>
+  <select name="year" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+    <option value="">All years</option>
+    {% for y in "1234" %}<option value="{{ y }}" {% if year == y %}selected{% endif %}>Year {{ y }}</option>{% endfor %}
+  </select>
+  <button class="bg-white border border-[#E1DACB] text-sm font-semibold px-4 py-2 rounded-lg hover:bg-[#FBF9F4]">Filter</button>
+  <a href="{% url 'letters:enrollment_list' %}" class="text-sm text-gray-600 hover:underline self-center">Clear</a>
+</form>
+
+<div class="bg-white border border-[#E1DACB] rounded-xl overflow-x-auto shadow-sm">
+  <table class="w-full text-left text-xs">
+    <thead class="bg-[#FBF9F4] border-b border-[#E1DACB] font-semibold text-gray-600 uppercase">
+      <tr><th class="p-3">Semester</th><th class="p-3">Student ID</th><th class="p-3">Name</th><th class="p-3">Year</th><th class="p-3">Subject</th><th class="p-3"></th></tr>
+    </thead>
+    <tbody class="divide-y divide-[#E1DACB]">
+      {% for e in page %}
+      <tr class="hover:bg-[#FBF9F4]/50">
+        <td class="p-3 font-mono">{{ e.semester }}</td>
+        <td class="p-3 font-mono">{{ e.student.student_id }}</td>
+        <td class="p-3"><a href="{% url 'letters:student_detail' e.student.id %}" class="font-medium text-blue-700 hover:underline">{{ e.student.display_name }}</a></td>
+        <td class="p-3">{{ e.student.year|default:"—" }}</td>
+        <td class="p-3">{{ e.course.code }} <span class="text-gray-500">{{ e.course.name }}</span></td>
+        <td class="p-3 text-right whitespace-nowrap">
+          <form method="post" action="{% url 'letters:enrollment_delete' e.id %}" class="inline"
+                onsubmit="return confirm('Remove this registration?')">
+            {% csrf_token %}<button class="text-red-600 hover:underline">Remove</button>
+          </form>
+        </td>
+      </tr>
+      {% empty %}
+      <tr><td colspan="6" class="p-6 text-center text-gray-500">No registrations match.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% if page.paginator.num_pages > 1 %}
+<div class="flex items-center justify-between mt-4 text-sm">
+  <span class="text-gray-500">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  <div class="flex gap-2">
+    {% if page.has_previous %}<a class="px-3 py-1.5 bg-white border border-[#E1DACB] rounded-lg hover:bg-[#FBF9F4]" href="?{{ querystring }}&page={{ page.previous_page_number }}">← Previous</a>{% endif %}
+    {% if page.has_next %}<a class="px-3 py-1.5 bg-white border border-[#E1DACB] rounded-lg hover:bg-[#FBF9F4]" href="?{{ querystring }}&page={{ page.next_page_number }}">Next →</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+{% endblock %}

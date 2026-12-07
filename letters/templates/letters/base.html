@@ -53,6 +53,7 @@
       <a href="{% url 'letters:report' %}" class="mi {% if '/reports' in p %}on{% endif %}" title="Reports"><span class="ic" hidden>R</span><span class="lb">Reports</span></a>
       <div class="grp">Academic data</div>
       <a href="{% url 'letters:student_list' %}" class="mi {% if '/students' in p %}on{% endif %}" title="Students"><span class="ic" hidden>S</span><span class="lb">Students</span></a>
+      <a href="{% url 'letters:enrollment_list' %}" class="mi {% if '/enrollments' in p %}on{% endif %}" title="Enrollments"><span class="ic" hidden>E</span><span class="lb">Enrollments</span></a>
       <a href="{% url 'letters:subject_list' %}" class="mi {% if '/subjects' in p %}on{% endif %}" title="Subjects"><span class="ic" hidden>S</span><span class="lb">Subjects</span></a>
       <div class="grp">Configuration</div>
       <a href="{% url 'letters:template_list' %}" class="mi {% if '/templates' in p %}on{% endif %}" title="Document templates"><span class="ic" hidden>D</span><span class="lb">Document templates</span></a>

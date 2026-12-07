@@ -10,7 +10,6 @@ mkdir -p "$MEDIA_DIR/letter_templates" "$MEDIA_DIR/logos"
 # Run database migrations
 python manage.py migrate --noinput
 python manage.py collectstatic --noinput
-python manage.py load_logos || true
 
 # Safely create superuser if environment variables exist and user doesn't
 if [ "$DJANGO_SUPERUSER_USERNAME" ]; then

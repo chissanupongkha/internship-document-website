@@ -108,7 +108,6 @@ looks for "ระหว่างวันที่ ... จำนวน").
   printed letter.
 - **Reference number** (`ที่ อว 78.363/...`) just increments per row — no
   real numbering/sequencing logic wired in yet.
-- **No auth** — anyone who can reach the site can upload/generate. Add
-  Django's login_required (or your existing project's auth) before this
-  is staff-facing.
+- **Login and roles** — every page needs a login. Roles are admin, staff and
+  viewer. An admin creates the accounts and can set an expiry date.
 # internship-document-website

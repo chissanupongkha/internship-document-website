@@ -18,7 +18,7 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import path, include
 from django.conf import settings
-from django.contrib.auth.decorators import login_required
+from letters.decorators import staff_required
 from django.urls import re_path
 from django.views.static import serve
 
@@ -27,12 +27,12 @@ urlpatterns = [
     path('', include('letters.urls')),
 ]
 
-# Uploaded and generated files live on local disk. Only logged-in staff may
+# Uploaded and generated files live on local disk. Only active staff accounts may
 # open them, in development and in production alike.
 urlpatterns += [
     re_path(
         r'^media/(?P<path>.*)$',
-        login_required(serve),
+        staff_required(serve),
         {'document_root': settings.MEDIA_ROOT},
     ),
 ]

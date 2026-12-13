@@ -1,14 +1,15 @@
-dj_database_url
-django
-python-docx
-docx2pdf
-docxtpl
-python-dotenv
-pandas
-openpyxl
-Pillow
-pypdf
-reportlab
-gunicorn
-psycopg[binary]
-whitenoise
+# Versions below are the ones the tests ran with (Django, pandas, document libraries).
+# gunicorn and psycopg are the latest releases at the time of writing: build once and test.
+dj_database_url==3.1.2
+django==6.1.4
+python-docx==1.2.0
+docxtpl==0.20.2
+python-dotenv==1.2.3
+pandas==3.0.5
+openpyxl==3.1.5
+Pillow==13.0.0
+pypdf==6.17.0
+reportlab==5.0.1
+gunicorn==27.0.1
+psycopg[binary]==3.3.10
+whitenoise==6.12.0

@@ -30,7 +30,6 @@ from docx.enum.text import WD_ALIGN_PARAGRAPH
 from docx.oxml import OxmlElement
 from docx.oxml.ns import qn
 from docx.shared import Cm, Pt, RGBColor
-from docx2pdf import convert
 from docxtpl import DocxTemplate
 
 from .names import join_name

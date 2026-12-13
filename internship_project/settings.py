@@ -43,6 +43,13 @@ CSRF_TRUSTED_ORIGINS += [f'https://{h}' for h in ALLOWED_HOSTS if h not in ('loc
                          and f'https://{h}' not in CSRF_TRUSTED_ORIGINS]
 SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')   # the proxy tells Django the request was HTTPS
 
+# Secure cookies and HSTS need HTTPS. Set SECURE_COOKIES=False in .env only when
+# testing over plain http, otherwise the browser will not send the login cookie.
+SECURE_COOKIES = _env_bool('SECURE_COOKIES', not DEBUG) if os.getenv('SECURE_COOKIES') else not DEBUG
+SESSION_COOKIE_SECURE = SECURE_COOKIES
+CSRF_COOKIE_SECURE = SECURE_COOKIES
+SECURE_HSTS_SECONDS = 3600 if SECURE_COOKIES else 0
+
 SESSION_COOKIE_AGE = 7200            # 2 hours
 SESSION_SAVE_EVERY_REQUEST = True    # active users stay logged in
 SESSION_EXPIRE_AT_BROWSER_CLOSE = False

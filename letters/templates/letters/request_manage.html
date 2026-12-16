@@ -1,0 +1,88 @@
+{% extends 'letters/base.html' %}
+{% block title %}Manage requests — Internship Letter Generator{% endblock %}
+{% block content %}
+<div class="mb-4">
+  <h1 class="text-xl font-semibold">Manage requests</h1>
+  <p class="text-sm text-gray-500">Every saved request. Edit one, or tick several and delete them. {{ total }} request{{ total|pluralize }} found.</p>
+</div>
+
+<form method="get" class="mb-3 flex flex-wrap gap-2">
+  <input type="text" name="q" value="{{ q }}" placeholder="Search student ID, name or company…"
+         class="border border-gray-300 rounded-lg px-3 py-2 text-sm w-72 focus:ring-1 focus:ring-[#3F7A62]">
+  <select name="semester" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+    <option value="">All semesters</option>
+    {% for s in semesters %}<option value="{{ s }}" {% if semester == s %}selected{% endif %}>{{ s }}</option>{% endfor %}
+  </select>
+  <select name="batch" class="border border-gray-300 rounded-lg px-3 py-2 text-sm bg-white">
+    <option value="">All uploads</option>
+    {% for b in batches %}<option value="{{ b.id }}" {% if batch_id == b.id|stringformat:"s" %}selected{% endif %}>{{ b.file_name }} · {{ b.uploaded_at|date:"d M Y H:i" }}</option>{% endfor %}
+  </select>
+  <button class="bg-white border border-[#E1DACB] text-sm font-semibold px-4 py-2 rounded-lg hover:bg-[#FBF9F4]">Filter</button>
+  <a href="{% url 'letters:request_manage' %}" class="text-sm text-gray-600 hover:underline self-center">Clear</a>
+</form>
+
+<form method="post" action="{% url 'letters:request_bulk_delete' %}" id="bulk"
+      onsubmit="return confirm('Delete the ticked requests and their letters? This cannot be undone.')">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ request.get_full_path }}">
+  <div class="flex items-center gap-3 mb-2 text-sm">
+    <button class="bg-red-600 text-white text-xs font-semibold px-4 py-2 rounded-lg hover:opacity-90 disabled:opacity-40" id="delBtn" disabled>Delete ticked (<span id="cnt">0</span>)</button>
+  </div>
+  <div class="bg-white border border-[#E1DACB] rounded-xl overflow-x-auto shadow-sm">
+    <table class="w-full text-left text-xs">
+      <thead class="bg-[#FBF9F4] border-b border-[#E1DACB] font-semibold text-gray-600 uppercase">
+        <tr><th class="p-3 w-8"><input type="checkbox" id="all" title="Tick every row on this page"></th>
+            <th class="p-3">Student</th><th class="p-3">Subject</th><th class="p-3">Semester</th>
+            <th class="p-3">Company</th><th class="p-3">Letter</th><th class="p-3">Upload</th><th class="p-3"></th></tr>
+      </thead>
+      <tbody class="divide-y divide-[#E1DACB]">
+        {% for r in page %}
+        <tr class="hover:bg-[#FBF9F4]/50 align-top">
+          <td class="p-3"><input type="checkbox" class="pick" name="ids" value="{{ r.id }}"></td>
+          <td class="p-3"><div class="font-medium">{{ r.display_name|default:"—" }}</div><div class="font-mono text-[10px] text-gray-500">{{ r.student_id }}</div></td>
+          <td class="p-3">{{ r.course_id|default:"—" }}</td>
+          <td class="p-3 font-mono">{{ r.semester|default:"—" }}</td>
+          <td class="p-3">{{ r.company|default:"—" }}</td>
+          <td class="p-3">{{ r.kind|default:"—" }}{% if r.times > 1 %} <span class="text-amber-700">(#{{ r.times }})</span>{% endif %}</td>
+          <td class="p-3 text-gray-500">{{ r.batch.file_name }}</td>
+          <td class="p-3 text-right whitespace-nowrap">
+            <a href="{% url 'letters:document_status' r.id %}" class="text-gray-700 hover:underline mr-2">Status</a>
+            <a href="{% url 'letters:record_detail' r.id %}" class="text-blue-700 hover:underline mr-2">Edit</a>
+            <button type="submit" formaction="{% url 'letters:record_delete' r.id %}" formnovalidate
+                    onclick="return confirm('Delete this request and its letters?') && (document.getElementById('bulk').onsubmit=null, true)"
+                    class="text-red-600 hover:underline">Delete</button>
+          </td>
+        </tr>
+        {% empty %}
+        <tr><td colspan="8" class="p-6 text-center text-gray-500">No requests match.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</form>
+
+{% if page.paginator.num_pages > 1 %}
+<div class="flex items-center justify-between mt-4 text-sm">
+  <span class="text-gray-500">Page {{ page.number }} of {{ page.paginator.num_pages }}</span>
+  <div class="flex gap-2">
+    {% if page.has_previous %}<a class="px-3 py-1.5 bg-white border border-[#E1DACB] rounded-lg hover:bg-[#FBF9F4]" href="?{{ querystring }}&page={{ page.previous_page_number }}">← Previous</a>{% endif %}
+    {% if page.has_next %}<a class="px-3 py-1.5 bg-white border border-[#E1DACB] rounded-lg hover:bg-[#FBF9F4]" href="?{{ querystring }}&page={{ page.next_page_number }}">Next →</a>{% endif %}
+  </div>
+</div>
+{% endif %}
+
+<script>
+(function () {
+  var picks = function () { return Array.prototype.slice.call(document.querySelectorAll('.pick')); };
+  function update() {
+    var n = picks().filter(function (p) { return p.checked; }).length;
+    document.getElementById('cnt').textContent = n;
+    document.getElementById('delBtn').disabled = !n;
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'all') picks().forEach(function (p) { p.checked = e.target.checked; });
+    update();
+  });
+})();
+</script>
+{% endblock %}

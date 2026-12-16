@@ -47,6 +47,7 @@
       <div class="grp">Requests</div>
       <a href="{% url 'letters:index' %}" class="mi {% if p == '/' or p == '/letters/' or '/record/add' in p or 'upload' in p and 'signed' not in p %}on{% endif %}" title="Upload Excel"><span class="ic" hidden>U</span><span class="lb">Upload Excel</span></a>
       <a href="{% url 'letters:add_record' %}" class="mi {% if '/record/add' in p %}on{% endif %}" title="Add a request"><span class="ic" hidden>A</span><span class="lb">Add a request</span></a>
+      <a href="{% url 'letters:request_manage' %}" class="mi {% if p == '/requests/' %}on{% endif %}" title="Manage requests"><span class="ic" hidden>M</span><span class="lb">Manage requests</span></a>
       <div class="grp">Tracking</div>
       <a href="{% url 'letters:request_status' %}" class="mi {% if 'status' in p %}on{% endif %}" title="Request status"><span class="ic" hidden>R</span><span class="lb">Request status</span></a>
       <a href="{% url 'letters:signed_papers_main' %}" class="mi {% if 'signed' in p %}on{% endif %}" title="Signed papers"><span class="ic" hidden>S</span><span class="lb">Signed papers</span></a>

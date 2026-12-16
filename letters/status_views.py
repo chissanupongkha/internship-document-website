@@ -828,6 +828,49 @@ def student_delete(request, pk):
 
 
 @staff_required
+def request_manage(request):
+    """Every saved request in one table: search, filter, edit and delete (one or many)."""
+    q = request.GET.get('q', '').strip()
+    semester = request.GET.get('semester', '').strip()
+    batch_id = request.GET.get('batch', '').strip()
+    rows = StudentRecord.objects.select_related('batch').order_by('-id')
+    if q:
+        rows = rows.filter(Q(student_id__icontains=q) | Q(display_name__icontains=q) | Q(company__icontains=q))
+    if semester:
+        rows = rows.filter(semester=semester)
+    if batch_id.isdigit():
+        rows = rows.filter(batch_id=int(batch_id))
+    total = rows.count()
+    page = Paginator(rows, PAGE_SIZE).get_page(request.GET.get('page'))
+    resolve = _kind_resolver()
+    for r in page:
+        r.kind = resolve(r.letter_type)
+    params = request.GET.copy()
+    params.pop('page', None)
+    return render(request, 'letters/request_manage.html', {
+        'page': page, 'total': total, 'q': q, 'semester': semester, 'batch_id': batch_id,
+        'semesters': StudentRecord.objects.exclude(semester='').order_by('-semester').values_list('semester', flat=True).distinct(),
+        'batches': UploadedBatch.objects.order_by('-uploaded_at')[:50],
+        'querystring': params.urlencode(),
+    })
+
+
+@staff_required
+@require_POST
+def request_bulk_delete(request):
+    ids = [int(i) for i in request.POST.getlist('ids') if i.isdigit()]
+    if not ids:
+        messages.warning(request, "No requests were ticked.")
+    else:
+        n = StudentRecord.objects.filter(id__in=ids).count()
+        StudentRecord.objects.filter(id__in=ids).delete()
+        log_activity(request, 'DELETE_RECORD', f"Deleted {n} request(s) from Request management")
+        messages.success(request, f"{n} request(s) deleted.")
+    nxt = request.POST.get('next', '')
+    return redirect(nxt if nxt.startswith('/') and not nxt.startswith('//') else 'letters:request_manage')
+
+
+@staff_required
 @require_POST
 def record_delete(request, record_id):
     """Delete one request (and its letters) from the student's history."""
@@ -837,6 +880,9 @@ def record_delete(request, record_id):
     rec.delete()
     log_activity(request, 'DELETE_RECORD', f"Deleted request of {sid} ({label}) from the student page")
     messages.success(request, f"Request of {sid} deleted.")
+    nxt = request.POST.get('next', '')
+    if nxt.startswith('/') and not nxt.startswith('//'):
+        return redirect(nxt)
     if student:
         return redirect('letters:student_detail', pk=student.pk)
     return redirect('letters:student_list')

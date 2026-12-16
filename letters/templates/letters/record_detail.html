@@ -39,13 +39,12 @@
             <span>★ Core Document Fields</span>
           </div>
           <div class="bg-[#F3F8F5] border border-[#CFE3D8] rounded-lg p-3 mb-3">
-            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Reference number (ที่)</label>
+            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Internal running number</label>
             <div class="flex items-center gap-2">
-              <span class="text-sm text-gray-600 whitespace-nowrap">{{ ref_prefix }} /</span>
-              <input type="text" name="ref_number" value="{{ ref_no }}" maxlength="20" required
+                            <input type="text" name="ref_number" value="{{ ref_no }}" maxlength="20" required
                      class="w-28 border border-gray-300 rounded-lg px-3 py-1.5 text-sm font-mono">
             </div>
-            <p class="text-[11px] text-gray-500 mt-1.5">A running number, given automatically when the letter is first created (001, 002, …).
+            <p class="text-[11px] text-gray-500 mt-1.5">A running number for tracking, given automatically (001, 002, …). It is not printed on the letter: the reference number and date are written in by hand.
               You can change it; it must not be used by another letter. Press <b>Save &amp; Re-generate</b> to put it on the letter.</p>
           </div>
           <div class="space-y-2.5">

@@ -99,8 +99,8 @@ SUPPORTED_LETTER_TYPES = {
 }
 
 AVAILABLE_SOURCE_FIELDS = [
-    ('ref_no', 'เลขที่หนังสือ (เช่น อว 78.363 / 001)'),
-    ('date_th', 'วันที่ปัจจุบัน (รูปแบบภาษาไทย)'),
+    ('ref_no', 'เลขที่หนังสือ (เว้นว่างไว้ให้กรอกเอง)'),
+    ('date_th', 'วันที่ (เว้นว่างไว้ให้กรอกเอง)'),
     ('student_id', 'รหัสนักศึกษา'),
     ('student_name', 'ชื่อ-นามสกุล นักศึกษา'),
     ('prefix', 'คำนำหน้าชื่อ'),
@@ -546,10 +546,14 @@ def _letterhead(doc, faculty_name):
               space_after=cfg['header_gap_pt'] if last else 0, line_spacing=1.15)
 
 
+BLANK_LINE = "." * 30
+
+
 def _ref_and_date(doc, ref_no):
-    cfg = _cfg()
-    _para(doc, f"ที่ {cfg['ref_prefix']} / {ref_no}", size=14, space_after=0)
-    _para(doc, f"วันที่ {_letter_date_th(cfg)}", size=14, space_after=3)
+    # The reference number and the date are left blank on purpose: the faculty fills them in
+    # by hand (or in Word) when the letter is signed.
+    _para(doc, "ที่ " + BLANK_LINE, size=14, space_after=0)
+    _para(doc, "วันที่ " + BLANK_LINE, size=14, space_after=3)
 
 
 def _student_table(doc, rows):
@@ -793,7 +797,7 @@ def build_tagged_letter(kind):
     doc = builder(row, ref_no='___')
     for para in doc.paragraphs:                     # reference number and date are filled per letter
         if para.text.startswith('ที่ ') and para.runs:
-            para.runs[0].text = 'ที่ {{ ref_no }}'
+            para.runs[0].text = 'ที่ {{ ref_no }}'          # stays blank: filled in by hand
             for r in para.runs[1:]:
                 r.text = ''
         elif para.text.startswith('วันที่ ') and para.runs:
@@ -834,8 +838,8 @@ def _build_template_context(row_or_record, kind, ref_no="___"):
     course = _course_label(r_dict)
 
     context = {
-        'ref_no': f"{cfg['ref_prefix']} / {ref_no}",
-        'date_th': date_th,
+        'ref_no': '',                               # left blank: the faculty writes it in by hand
+        'date_th': '',                              # left blank: the date is written when the letter is signed
         'faculty_name': FACULTY_TH if kind == "confirm" else FACULTY_TH_ICT,
         'university_name': UNIV_TH,
         'address_line1': ADDRESS_LINE1_TH,
@@ -885,6 +889,8 @@ def missing_placeholders(mappings, base_context):
         if m.source_type == m.SOURCE_UNMAPPED:
             missing.append(m.placeholder)
         elif m.source_type == m.SOURCE_FIELD:
+            if m.source_value in ('ref_no', 'date_th'):
+                continue                            # blank on purpose
             val = base_context.get(m.source_value)
             if not str(val or '').strip():
                 missing.append(m.placeholder)

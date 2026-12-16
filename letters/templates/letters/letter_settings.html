@@ -20,16 +20,6 @@
 
     <div class="grid md:grid-cols-3 gap-4 pt-2 border-t border-[#E1DACB]">
       <div>
-        <label class="block text-xs font-semibold text-gray-600 mb-1">Reference number prefix</label>
-        <input type="text" name="ref_prefix" value="{{ s.ref_prefix }}" required class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
-        <p class="text-[11px] text-gray-500 mt-1">Printed as “ที่ prefix / number”.</p>
-      </div>
-      <div>
-        <label class="block text-xs font-semibold text-gray-600 mb-1">Fixed letter date (optional)</label>
-        <input type="date" name="letter_date" value="{{ s.letter_date|date:'Y-m-d' }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
-        <p class="text-[11px] text-gray-500 mt-1">Leave empty to use the day the letter is generated.</p>
-      </div>
-      <div>
         <label class="block text-xs font-semibold text-gray-600 mb-1">Line spacing</label>
         <input type="number" step="0.05" min="0.8" max="2" name="line_spacing" value="{{ s.line_spacing }}" class="w-full border border-gray-300 rounded-lg px-3 py-2 text-sm">
         <p class="text-[11px] text-gray-500 mt-1">1.0 keeps the built-in letters on one page; a larger value may push the signature onto a second page.</p>

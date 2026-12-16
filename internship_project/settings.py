@@ -153,4 +153,8 @@ if EMAIL_HOST:
     EMAIL_TIMEOUT = 60
 else:
     EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
-DEFAULT_FROM_EMAIL = os.getenv('DEFAULT_FROM_EMAIL', 'Faculty of ICT <noreply@localhost>')
+if EMAIL_HOST and EMAIL_USE_SSL:
+    EMAIL_USE_TLS = False                  # TLS (port 587) and SSL (port 465) cannot both be on
+# an empty DEFAULT_FROM_EMAIL line in .env must not win: fall back to the SMTP login, then to a placeholder
+DEFAULT_FROM_EMAIL = (os.getenv('DEFAULT_FROM_EMAIL') or (EMAIL_HOST_USER if EMAIL_HOST else '')
+                      or 'Faculty of ICT <noreply@localhost>')

@@ -120,7 +120,7 @@ THAI_MONTHS = {
     'ตุลาคม': 10, 'ต.ค': 10, 'พฤศจิกายน': 11, 'พ.ย': 11, 'ธันวาคม': 12, 'ธ.ค': 12,
 }
 
-BUILTIN_KINDS = {'confirm', 'request', 'extension'}
+BUILTIN_KINDS = {'confirm', 'request', 'extension', 'confirmation'}
 
 
 # ==========================================
@@ -593,6 +593,15 @@ def upload(request):
         messages.error(request, "No valid student records found. Please check column header names.")
         return redirect('letters:index')
 
+    # a request that was already imported earlier (same student, letter type, subject and semester)
+    saved_dup = {}
+    for r in records:
+        old = (StudentRecord.objects.filter(student_id=r.student_id, letter_type=r.letter_type,
+                                            course_id=r.course_id, semester=r.semester)
+               .order_by('-id').first())
+        if old is not None:
+            saved_dup[r.row_index] = old
+
     # ---- first step: show every row and let the staff choose which ones to import ----
     if not token:
         unlisted = _unlisted_students(records)
@@ -603,9 +612,13 @@ def upload(request):
             reasons = [{'level': i['level'], 'text': i['text']} for i in x['issues'] if i['code'] != 'no_student']
             is_new = (r.student_id or '').strip() in new_ids
             if is_new:
-                reasons.insert(0, {'level': 'warn', 'text': "Not in the student list (for example an older-year student). "
-                                                            "Tick to add this student to the system."})
-            rows.append({'n': r.row_index + 2, 'pick': r.row_index, 'student_id': r.student_id,
+                reasons.insert(0, {'level': 'warn', 'text': "Not in the student list yet (for example an older-year student)."})
+            old = saved_dup.get(r.row_index)
+            if old is not None:
+                reasons = [x for x in reasons if not x['text'].startswith('Same request was submitted before')]
+                reasons.insert(0, {'level': 'warn', 'text': f"Already imported before (saved request #{old.id}, "
+                                                            f"{old.company or 'no company'}). Choose below whether to replace it."})
+            rows.append({'dup': old is not None, 'dup_company': old.company if old else '','n': r.row_index + 2, 'pick': r.row_index, 'student_id': r.student_id,
                          'name': r.display_name, 'year': r.year, 'subject': r.course_id, 'company': r.company,
                          'letter_type': r.letter_type, 'status': 'check' if reasons else 'ready',
                          'reasons': reasons, 'new_student': is_new})
@@ -615,7 +628,9 @@ def upload(request):
         rows.sort(key=lambda row: row['n'])
         token = _stash_upload(request, f, 'requests')
         count = lambda st: sum(1 for row in rows if row['status'] == st)
+        n_new_students = len(new_ids)
         return render(request, 'letters/import_select.html', {
+            'n_new_students': n_new_students, 'n_dup': sum(1 for row in rows if row.get('dup')),
             'file_name': file_name, 'token': token, 'rows': rows, 'action_url': reverse('letters:upload'),
             'n_rows': len(rows), 'n_ready': count('ready'), 'n_check': count('check'), 'n_err': count('err'),
         })
@@ -629,18 +644,45 @@ def upload(request):
         _drop_stash(request, token)
         messages.warning(request, "Nothing was imported because no rows were selected.")
         return redirect('letters:index')
-    unlisted = _unlisted_students(records)          # ticking such a row confirms adding that student
-    _, brought = _bring_in_students(request, unlisted, set(unlisted))
+    # requests that already exist: replace the saved one, or leave it alone (never a second copy)
+    replaced, kept_old, fresh = 0, 0, []
+    for r in records:
+        old = saved_dup.get(r.row_index)
+        if old is None:
+            fresh.append(r)
+        elif request.POST.get(f'dup_{r.row_index}') == 'replace':
+            old.display_name, old.company, old.contractor = r.display_name, r.company, r.contractor
+            old.contractor_position, old.internship_position = r.contractor_position, r.internship_position
+            old.year, old.period, old.data = r.year, r.period, r.data
+            old.save()
+            log_activity(request, 'REPLACE_RECORD', f"Replaced saved request #{old.id} ({old.student_id}) with the row from {file_name}")
+            replaced += 1
+        else:
+            kept_old += 1
+    records = fresh
+    # the question "also add the students of this file to the student list?"
+    unlisted = _unlisted_students(records)
+    brought = 0
+    if request.POST.get('add_students', 'yes') == 'yes':
+        _, brought = _bring_in_students(request, unlisted, set(unlisted))
+    else:
+        for recs in unlisted.values():
+            for r in recs:
+                r.data = dict(r.data or {}, _confirmed_not_in_list=True)
     batch = UploadedBatch.objects.create(file_name=file_name, uploaded_by=request.user)
     for r in records:
         r.batch = batch
     StudentRecord.objects.bulk_create(records)
     if brought:
         messages.info(request, f"{brought} student(s) who were not in the student list were added to the system.")
+    if replaced:
+        messages.info(request, f"{replaced} existing request(s) were replaced with the new data. Re-generate their letters to use it.")
+    if kept_old:
+        messages.info(request, f"{kept_old} request(s) already existed and were kept as they were (not duplicated).")
     if n_unselected:
         messages.warning(request, f"{n_unselected} row(s) were not selected and were not imported.")
     _drop_stash(request, token)
-    messages.success(request, f"Imported {len(records)} of {n_total} record(s).")
+    messages.success(request, f"Imported {len(records)} new request(s) of {n_total} row(s).")
     return redirect('letters:preview', batch_id=batch.id)
 
 
@@ -1307,6 +1349,13 @@ def send_signed_emails(request):
         return redirect(f"{reverse('letters:signed_preview')}?batch_id={selected_batch}")
 
     staff_email = request.user.email if request.user.email else settings.DEFAULT_FROM_EMAIL
+    # SMTP servers (Gmail, Office 365, the university relay) reject mail whose From address is not the
+    # account that logs in, so the mail is sent FROM the system address and replies go to the staff member.
+    sender = settings.DEFAULT_FROM_EMAIL
+    if 'console' in settings.EMAIL_BACKEND:
+        messages.error(request, "E-mail is not set up on this server (EMAIL_HOST is empty in .env), so nothing was sent. "
+                                "Set EMAIL_HOST, EMAIL_HOST_USER and EMAIL_HOST_PASSWORD, then restart the server.")
+        return redirect(f"{reverse('letters:signed_preview')}?batch_id={selected_batch}")
     staff_name = request.user.get_full_name() or request.user.username
 
     # the message comes from Configuration > Email templates: the letter type's own one, else the default
@@ -1337,7 +1386,7 @@ def send_signed_emails(request):
             email = EmailMessage(
                 subject=subject,
                 body=body,
-                from_email=staff_email,
+                from_email=sender,
                 to=[student_email],
                 reply_to=[staff_email],
             )
@@ -1354,7 +1403,8 @@ def send_signed_emails(request):
             try:
                 email.send(fail_silently=False)
             except Exception as e:
-                failed.append(f"{r.display_name} ({student_email}): {e}")
+                logger.exception("Sending e-mail to %s failed", student_email)
+                failed.append(f"{r.display_name} ({student_email}): {type(e).__name__}: {e}")
                 continue
 
             doc.status = GeneratedDocument.STATUS_SENT
@@ -1588,9 +1638,8 @@ def letter_settings(request):
     if request.method == 'POST':
         name = request.POST.get('approver_name', '').strip()
         title = request.POST.get('approver_title', '').strip()
-        prefix = request.POST.get('ref_prefix', '').strip()
-        if not name or not title or not prefix:
-            messages.error(request, "Approver name, approver title and reference prefix cannot be empty.")
+        if not name or not title:
+            messages.error(request, "Approver name and approver title cannot be empty.")
             return redirect('letters:letter_settings')
         try:
             spacing = Decimal(request.POST.get('line_spacing', '1.0') or '1.0')
@@ -1618,14 +1667,8 @@ def letter_settings(request):
         except (InvalidOperation, ValueError):
             messages.error(request, "Check the letterhead values: font 10–18 pt, gap 0–40 pt, alignment left/center/right.")
             return redirect('letters:letter_settings')
-        fixed = request.POST.get('letter_date', '').strip()
-        try:
-            letter_date = datetime.strptime(fixed, '%Y-%m-%d').date() if fixed else None
-        except ValueError:
-            messages.error(request, "The fixed letter date is not a valid date.")
-            return redirect('letters:letter_settings')
-        obj.dean_name, obj.dean_title, obj.ref_prefix = name, title, prefix
-        obj.line_spacing, obj.letter_date = spacing, letter_date
+        obj.dean_name, obj.dean_title = name, title
+        obj.line_spacing = spacing
         obj.logo_width_cm, obj.header_gap_pt = logo_w, gap
         obj.logo_align, obj.header_align, obj.header_font_pt, obj.logo_gap_pt = logo_align, header_align, font_pt, logo_gap
         obj.save()
@@ -1642,7 +1685,10 @@ def lettertype_list(request):
         .values_list('letter_type', flat=True).distinct()
     )
     known_raw = set(LetterTypeMapping.objects.values_list('raw_text', flat=True))
-    unmapped_raw_values = sorted({v.strip() for v in unmapped_raw_values if v.strip() not in known_raw})
+    # wordings the system already understands as a built-in letter need no mapping
+    unmapped_raw_values = sorted({v.strip() for v in unmapped_raw_values
+                                  if v.strip() not in known_raw
+                                  and normalize_letter_type(v.strip()) not in BUILTIN_KINDS})
     return render(request, 'letters/lettertype_list.html', {
         'types': types,
         'unmapped_raw_values': unmapped_raw_values,

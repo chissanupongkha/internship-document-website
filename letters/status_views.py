@@ -9,7 +9,7 @@ listed in urls_snippet.txt.
 import re
 import uuid
 from collections import Counter, defaultdict
-from datetime import date
+from datetime import date, datetime
 
 from django.contrib import messages
 from django.core.exceptions import ValidationError
@@ -24,7 +24,7 @@ from django.utils import timezone
 from django.views.decorators.http import require_POST
 
 from .decorators import admin_required, get_role, staff_required
-from .docgen import H_COMPANY, H_PERIOD, normalize_letter_type
+from .docgen import H_COMPANY, H_PERIOD, KIND_TO_TEMPLATE_TYPE, normalize_letter_type
 from .names import clean as names_clean, join_name, split_full_name, strip_prefix
 from .models import (
     ChangeLog,
@@ -535,13 +535,30 @@ SUBJECT_IMPORT_ALIASES = {
     'name': ['name', 'nameen', 'englishname', 'subjectname', 'ชื่อวิชา', 'ชื่อภาษาอังกฤษ'],
     'name_th': ['nameth', 'thainame', 'ชื่อไทย', 'ชื่อวิชาภาษาไทย'],
     'min_year': ['minyear', 'minimumyear', 'ชั้นปีขั้นต่ำ'],
+    'semester': ['semester', 'term', 'ภาคเรียน', 'ภาคการศึกษา'],
+    'start_date': ['startdate', 'semesterstart', 'start', 'วันเริ่ม', 'วันเริ่มภาคเรียน'],
+    'end_date': ['enddate', 'semesterend', 'end', 'วันสิ้นสุด', 'วันสิ้นสุดภาคเรียน'],
+    'instructor_name': ['instructorname', 'instructor', 'อาจารย์ผู้ดูแล', 'อาจารย์'],
+    'instructor_email': ['instructoremail', 'อีเมลอาจารย์'],
+    'instructor_phone': ['instructorphone', 'เบอร์โทรอาจารย์'],
 }
+
+
+def _parse_date(text):
+    text = (text or '').strip()
+    if not text or text.lower() == 'nat':
+        return None
+    try:
+        return datetime.strptime(text[:10], '%Y-%m-%d').date()
+    except ValueError:
+        return None
 
 
 @staff_required
 @require_POST
 def subject_import(request):
-    """CSV/Excel with columns: code, name, name_th (code may also be 'ITE497 สหกิจศึกษา')."""
+    """CSV/Excel with columns: code, name, name_th, min_year, semester, start_date, end_date,
+    instructor_name, instructor_email, instructor_phone (only code is required)."""
     f = request.FILES.get('file')
     if not f:
         messages.error(request, "Choose a CSV or Excel file first.")
@@ -581,8 +598,19 @@ def subject_import(request):
                 problems.append((line, f"minimum year '{min_year_text}' must be 1-4 - {DEFAULT_MIN_YEAR} used"))
                 min_year_text = ''
             min_year = int(min_year_text) if min_year_text else None
+            extra = {'semester': cell(row, 'semester'),
+                     'instructor_name': cell(row, 'instructor_name'),
+                     'instructor_email': cell(row, 'instructor_email'),
+                     'instructor_phone': cell(row, 'instructor_phone')}
+            for dfield in ('start_date', 'end_date'):
+                raw = cell(row, dfield)
+                parsed = _parse_date(raw)
+                if raw and not parsed:
+                    problems.append((line, f"{dfield} '{raw}' is not a date (use YYYY-MM-DD) - left empty"))
+                extra[dfield] = parsed
             course, was_created = Course.objects.get_or_create(
-                code=code, defaults={'name': name, 'name_th': name_th, 'min_year': min_year or DEFAULT_MIN_YEAR})
+                code=code, defaults={'name': name, 'name_th': name_th, 'min_year': min_year or DEFAULT_MIN_YEAR,
+                                     **{k: v for k, v in extra.items() if v}})
             if was_created:
                 created += 1
             else:
@@ -593,6 +621,10 @@ def subject_import(request):
                     course.name_th, changed = name_th, True
                 if min_year and course.min_year != min_year:
                     course.min_year, changed = min_year, True
+                for k, v in extra.items():
+                    if v and getattr(course, k) != v:
+                        setattr(course, k, v)
+                        changed = True
                 if changed:
                     course.save()
                     updated += 1
@@ -792,6 +824,21 @@ def student_delete(request, pk):
     student.delete()
     log_activity(request, 'DELETE_STUDENT', f"Deleted student {sid}")
     messages.success(request, f"Student {sid} deleted. Their request records are kept.")
+    return redirect('letters:student_list')
+
+
+@staff_required
+@require_POST
+def record_delete(request, record_id):
+    """Delete one request (and its letters) from the student's history."""
+    rec = get_object_or_404(StudentRecord, pk=record_id)
+    sid, label = rec.student_id, f"{rec.course_id} {rec.semester}".strip()
+    student = Student.objects.filter(student_id=sid).first()
+    rec.delete()
+    log_activity(request, 'DELETE_RECORD', f"Deleted request of {sid} ({label}) from the student page")
+    messages.success(request, f"Request of {sid} deleted.")
+    if student:
+        return redirect('letters:student_detail', pk=student.pk)
     return redirect('letters:student_list')
 
 
@@ -1224,7 +1271,7 @@ def _check_records(records):
     courses_with_list = set(Enrollment.objects.values_list('course_id', flat=True))   # subjects whose list was imported
     # The comparisons below only make sense once the lists are in use.
     use_students, use_courses = bool(students), bool(courses)
-    known_kinds = {slug for slug, _ in _kind_columns()}
+    known_kinds = {slug for slug, _ in _kind_columns()} | set(KIND_TO_TEMPLATE_TYPE) | set(KIND_TO_TEMPLATE_TYPE.values())   # built-in letters are always known
     resolve = _kind_resolver()
 
     # which subject does each request belong to? (needed for the "one subject per semester" check)

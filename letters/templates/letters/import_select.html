@@ -66,6 +66,14 @@
             {% for x in r.reasons %}
               <div class="mt-1 text-[11px] max-w-xs {% if x.level == 'error' %}text-red-600{% else %}text-amber-800{% endif %}">{{ x.text }}</div>
             {% endfor %}
+            {% if r.dup %}
+              <label class="block mt-1 text-[11px] text-gray-700">If ticked:
+                <select name="dup_{{ r.pick }}" class="border border-gray-300 rounded px-1.5 py-0.5 text-[11px] bg-white">
+                  <option value="skip">Keep the saved one (skip this row)</option>
+                  <option value="replace">Replace the saved one with this row</option>
+                </select>
+              </label>
+            {% endif %}
           </td>
         </tr>
         {% endfor %}
@@ -77,6 +85,21 @@
       <span><span class="inline-block px-2 py-0.5 rounded bg-red-100 text-red-700 font-semibold text-[10px]">Cannot import</span> the student ID is empty, so it cannot be ticked</span>
     </div>
   </div>
+
+  {% if n_new_students %}
+  <div class="mt-4 bg-amber-50 border border-amber-300 rounded-xl px-4 py-3 text-sm">
+    <div class="font-semibold text-amber-900 mb-1">{{ n_new_students }} student{{ n_new_students|pluralize }} in this file {{ n_new_students|pluralize:"is,are" }} not in the student list yet.</div>
+    <label class="flex items-center gap-2 text-xs text-gray-800"><input type="radio" name="add_students" value="yes" checked>
+      Also add these students (and their subject registration) to the student list</label>
+    <label class="flex items-center gap-2 text-xs text-gray-800 mt-1"><input type="radio" name="add_students" value="no">
+      Import only the requests; do not add them to the student list</label>
+  </div>
+  {% endif %}
+  {% if n_dup %}
+  <div class="mt-3 bg-white border border-[#E1DACB] rounded-xl px-4 py-2 text-xs text-gray-700">
+    {{ n_dup }} row{{ n_dup|pluralize }} {{ n_dup|pluralize:"is,are" }} already saved. Nothing is duplicated: for each one you choose to keep the saved request or replace it.
+  </div>
+  {% endif %}
 
   <div class="sticky bottom-0 z-10 mt-4 bg-white border border-[#E1DACB] rounded-xl shadow-lg px-4 py-3 flex flex-wrap items-center gap-3">
     <div class="text-sm"><strong id="cnt">0</strong> of {{ n_rows }} rows selected <span class="text-xs text-gray-500" id="extra"></span></div>
@@ -107,7 +130,7 @@
     go.textContent = 'Import ' + n + ' selected row' + (n === 1 ? '' : 's');
     go.disabled = !n;
     var add = on.filter(function (p) { return p.closest('tr').dataset['new']; }).length;
-    document.getElementById('extra').textContent = add ? '· includes ' + add + ' row(s) that add a new student to the system' : '';
+    document.getElementById('extra').textContent = add ? '· includes ' + add + ' row(s) of students not in the list yet' : '';
   }
   function show() {
     tb.querySelectorAll('tr').forEach(function (tr) {

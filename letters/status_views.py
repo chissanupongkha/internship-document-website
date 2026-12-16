@@ -850,9 +850,21 @@ def request_manage(request):
     return render(request, 'letters/request_manage.html', {
         'page': page, 'total': total, 'q': q, 'semester': semester, 'batch_id': batch_id,
         'semesters': StudentRecord.objects.exclude(semester='').order_by('-semester').values_list('semester', flat=True).distinct(),
-        'batches': UploadedBatch.objects.order_by('-uploaded_at')[:50],
+        'batches': UploadedBatch.objects.annotate(n=Count('records')).order_by('-uploaded_at')[:50],
         'querystring': params.urlencode(),
     })
+
+
+@staff_required
+@require_POST
+def batch_delete(request, batch_id):
+    """Delete a whole upload with every request that came from it."""
+    batch = get_object_or_404(UploadedBatch, pk=batch_id)
+    name, n = batch.file_name, batch.records.count()
+    batch.delete()
+    log_activity(request, 'DELETE_BATCH', f"Deleted upload '{name}' with {n} request(s)")
+    messages.success(request, f"Upload '{name}' deleted together with its {n} request(s).")
+    return redirect('letters:request_manage')
 
 
 @staff_required

@@ -21,6 +21,28 @@
   <a href="{% url 'letters:request_manage' %}" class="text-sm text-gray-600 hover:underline self-center">Clear</a>
 </form>
 
+<details class="mb-4 bg-white border border-[#E1DACB] rounded-xl shadow-sm">
+  <summary class="px-4 py-3 text-sm font-semibold cursor-pointer">Uploads ({{ batches|length }}) — delete a whole upload</summary>
+  <table class="w-full text-left text-xs border-t border-[#E1DACB]">
+    <tbody class="divide-y divide-[#E1DACB]">
+      {% for b in batches %}
+      <tr>
+        <td class="p-3">{{ b.file_name }}</td>
+        <td class="p-3 text-gray-500">{{ b.uploaded_at|date:"d M Y H:i" }}</td>
+        <td class="p-3 text-gray-500">{{ b.n }} request{{ b.n|pluralize }}</td>
+        <td class="p-3 text-right whitespace-nowrap">
+          <a href="?batch={{ b.id }}" class="text-blue-700 hover:underline mr-3">Show</a>
+          <form method="post" action="{% url 'letters:batch_delete' b.id %}" class="inline"
+                onsubmit="return confirm('Delete this upload and all {{ b.n }} request(s) in it, with their letters? This cannot be undone.')">
+            {% csrf_token %}<button class="text-red-600 hover:underline">Delete upload</button>
+          </form>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</details>
+
 <form method="post" action="{% url 'letters:request_bulk_delete' %}" id="bulk"
       onsubmit="return confirm('Delete the ticked requests and their letters? This cannot be undone.')">
   {% csrf_token %}

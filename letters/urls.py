@@ -101,6 +101,7 @@ urlpatterns = [
     path('students/<int:pk>/delete/', status_views.student_delete, name='student_delete'),
     path('enrollments/', status_views.enrollment_list, name='enrollment_list'),
     path('requests/', status_views.request_manage, name='request_manage'),
+    path('requests/batch/<int:batch_id>/delete/', status_views.batch_delete, name='batch_delete'),
     path('requests/delete/', status_views.request_bulk_delete, name='request_bulk_delete'),
     path('request/<int:record_id>/delete/', status_views.record_delete, name='record_delete'),
     path('enrollments/<int:pk>/delete/', status_views.enrollment_delete, name='enrollment_delete'),

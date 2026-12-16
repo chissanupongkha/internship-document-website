@@ -38,14 +38,18 @@
           <div class="text-[10px] font-bold uppercase tracking-wider text-[#3F7A62] mb-2 px-1 flex items-center gap-1">
             <span>★ Core Document Fields</span>
           </div>
-          <div class="bg-[#F3F8F5] border border-[#CFE3D8] rounded-lg p-3 mb-3">
-            <label class="block text-[11px] font-semibold text-gray-600 mb-1">Internal running number</label>
-            <div class="flex items-center gap-2">
-                            <input type="text" name="ref_number" value="{{ ref_no }}" maxlength="20" required
-                     class="w-28 border border-gray-300 rounded-lg px-3 py-1.5 text-sm font-mono">
+          <div class="bg-[#F3F8F5] border border-[#CFE3D8] rounded-lg p-3 mb-3 grid sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">อว number (ที่)</label>
+              <input type="text" name="ref_number" value="{{ record.ref_no }}" maxlength="20" placeholder="e.g. อว 78.363/123"
+                     class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
             </div>
-            <p class="text-[11px] text-gray-500 mt-1.5">A running number for tracking, given automatically (001, 002, …). It is not printed on the letter: the reference number and date are written in by hand.
-              You can change it; it must not be used by another letter. Press <b>Save &amp; Re-generate</b> to put it on the letter.</p>
+            <div>
+              <label class="block text-[11px] font-semibold text-gray-600 mb-1">Letter date (วันที่)</label>
+              <input type="date" name="letter_date" value="{{ letter_date }}"
+                     class="w-full border border-gray-300 rounded-lg px-3 py-1.5 text-sm">
+            </div>
+            <p class="sm:col-span-2 text-[11px] text-gray-500">Printed on the letter. Leave empty to keep a dotted line to fill in by hand. Press <b>Save &amp; Re-generate</b> to put them on the letter.</p>
           </div>
           <div class="space-y-2.5">
             {% for label, value in primary_fields %}

@@ -549,11 +549,28 @@ def _letterhead(doc, faculty_name):
 BLANK_LINE = "." * 30
 
 
-def _ref_and_date(doc, ref_no):
-    # The reference number and the date are left blank on purpose: the faculty fills them in
-    # by hand (or in Word) when the letter is signed.
-    _para(doc, "ที่ " + BLANK_LINE, size=14, space_after=0)
-    _para(doc, "วันที่ " + BLANK_LINE, size=14, space_after=3)
+LETTER_DATE_KEY = '_letter_date'      # stored in the request's data as YYYY-MM-DD
+
+
+def _ref_text(ref_no):
+    ref = str(ref_no or '').strip()
+    return '' if ref in ('', '___') else ref
+
+
+def _date_text(row):
+    """The date typed on the request page (YYYY-MM-DD) as a Thai date; '' when none was entered."""
+    raw = str((row or {}).get(LETTER_DATE_KEY, '') or '').strip()
+    try:
+        d = datetime.strptime(raw[:10], '%Y-%m-%d')
+    except ValueError:
+        return ''
+    return f"{d.day} {THAI_MONTHS[d.month]} {d.year + 543}"
+
+
+def _ref_and_date(doc, ref_no, row=None):
+    # Left as a dotted line unless staff typed the อว number / the date on the request page.
+    _para(doc, "ที่ " + (_ref_text(ref_no) or BLANK_LINE), size=14, space_after=0)
+    _para(doc, "วันที่ " + (_date_text(row) or BLANK_LINE), size=14, space_after=3)
 
 
 def _student_table(doc, rows):
@@ -635,7 +652,7 @@ def _course_label(row):
 def build_confirm_letter(row, ref_no="___"):
     doc = _base_doc()
     _letterhead(doc, FACULTY_TH)
-    _ref_and_date(doc, ref_no)
+    _ref_and_date(doc, ref_no, row)
     
     r_dict = row if isinstance(row, dict) else (getattr(row, 'data', {}) or {})
     company_name = _get_val(r_dict, *H_COMPANY) or 'XXXX'
@@ -682,7 +699,7 @@ def build_confirm_letter(row, ref_no="___"):
 def build_request_letter(row, ref_no="___"):
     doc = _base_doc()
     _letterhead(doc, FACULTY_TH_ICT)
-    _ref_and_date(doc, ref_no)
+    _ref_and_date(doc, ref_no, row)
     
     r_dict = row if isinstance(row, dict) else (getattr(row, 'data', {}) or {})
     company_name = _get_val(r_dict, *H_COMPANY) or 'XXXXXX'
@@ -728,7 +745,7 @@ def build_request_letter(row, ref_no="___"):
 def build_extension_letter(row, ref_no="___"):
     doc = _base_doc()
     _letterhead(doc, FACULTY_TH_ICT)
-    _ref_and_date(doc, ref_no)
+    _ref_and_date(doc, ref_no, row)
     
     r_dict = row if isinstance(row, dict) else (getattr(row, 'data', {}) or {})
     company_name = _get_val(r_dict, *H_COMPANY) or 'XXXXXX'
@@ -838,8 +855,8 @@ def _build_template_context(row_or_record, kind, ref_no="___"):
     course = _course_label(r_dict)
 
     context = {
-        'ref_no': '',                               # left blank: the faculty writes it in by hand
-        'date_th': '',                              # left blank: the date is written when the letter is signed
+        'ref_no': _ref_text(ref_no),                # as typed on the request page; blank when none
+        'date_th': _date_text(r_dict),
         'faculty_name': FACULTY_TH if kind == "confirm" else FACULTY_TH_ICT,
         'university_name': UNIV_TH,
         'address_line1': ADDRESS_LINE1_TH,
@@ -983,6 +1000,31 @@ def bake_logo_into_template(template_obj, logo):
     return True
 
 
+_PRINTED_REF = re.compile(r'^(\s*ที่\s*)อว\s*[\d.]*\s*/?\s*[\w\-./]*')
+_PRINTED_DATE = re.compile(r'^(\s*วันที่\s*)(\d{1,2}\s+[ก-๙.]+\s+\d{4}|\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4})')
+
+
+def _blank_printed_ref_and_date(docx_doc, ref=True, date=True):
+    """A template that has the reference number or the date typed in as plain text (not as a tag)
+    would print the same value on every letter. Strip it so the faculty can write it by hand."""
+    def paragraphs(d):
+        yield from d.paragraphs
+        for t in d.tables:
+            for row in t.rows:
+                for cell in row.cells:
+                    yield from cell.paragraphs
+
+    for para in paragraphs(docx_doc):
+        text = para.text
+        new = _PRINTED_REF.sub(r'\1', text, count=1) if ref and text.lstrip().startswith('ที่') else text
+        if new == text and date and text.lstrip().startswith('วันที่'):
+            new = _PRINTED_DATE.sub(r'\1', text, count=1)
+        if new != text and para.runs:
+            para.runs[0].text = new
+            for r in para.runs[1:]:
+                r.text = ''
+
+
 def render_with_template(template_obj, row_or_record, kind, ref_no="___"):
     """Copy the template and fill in the values with docxtpl - nothing else.
 
@@ -997,6 +1039,8 @@ def render_with_template(template_obj, row_or_record, kind, ref_no="___"):
 
     doc = DocxTemplate(BytesIO(template_bytes(template_obj)))   # in-memory copy; the stored template is never touched
     doc.render(context)
+    r_dict = row_or_record if isinstance(row_or_record, dict) else (getattr(row_or_record, 'data', {}) or {})
+    _blank_printed_ref_and_date(doc.docx, ref=not _ref_text(ref_no), date=not _date_text(r_dict))
 
     buf = io.BytesIO()
     doc.save(buf)

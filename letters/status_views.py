@@ -324,8 +324,7 @@ def document_status(request, record_id):
             'title': '2. อยู่ระหว่างดำเนินการ (สร้างร่างหนังสือ)',
             'state': 'done' if draft_ready else ('skipped' if skipped else 'todo'),
             'time': doc.created_at if (doc and draft_ready) else None,
-            'detail': (f"Reference no. {doc.ref_no}" if doc and doc.ref_no and draft_ready else
-                       (f"Skipped: {doc.skip_reason}" if skipped and doc.skip_reason else '')),
+            'detail': (f"Skipped: {doc.skip_reason}" if skipped and doc.skip_reason else ''),
             'extra': '',
             'links': ([{'label': 'Open draft (.docx)', 'url': reverse('letters:preview_record_docx', args=[record.id])},
                        {'label': 'Preview PDF', 'url': reverse('letters:preview_record_pdf', args=[record.id])}]

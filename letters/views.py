@@ -696,9 +696,6 @@ def preview(request, batch_id):
     for t in templates:
         t.mapping_list = list(t.field_mappings.all())
 
-    for r in sorted(records, key=lambda x: (x.row_index, x.id)):
-        r.get_ref_no()                              # every row shows its running number, in file order
-
     fit_data = {}
     counts = {}
     for r in records:
@@ -728,12 +725,11 @@ def preview(request, batch_id):
         'counts': counts,
         'templates': templates,
         'fit_data': fit_data,
-        'ref_prefix': LetterSettings.load().ref_prefix,
     })
 
 
 def _refresh_draft_after_ref_change(record):
-    """Put a changed reference number on the saved Word draft. A draft that was edited by hand
+    """Put a changed อว number on the saved Word draft. A draft that was edited by hand
     (version 2 or later) or already signed is left alone, and the caller is told."""
     doc = GeneratedDocument.objects.filter(record=record).order_by('-id').first()
     if not doc:
@@ -761,16 +757,12 @@ def _refresh_draft_after_ref_change(record):
 def update_ref_no(request, record_id):
     record = get_object_or_404(StudentRecord, id=record_id)
     new_ref = request.POST.get('ref_no', '').strip()
-    if not new_ref:
-        return JsonResponse({'ok': False, 'error': 'The reference number cannot be empty.'}, status=400)
     if len(new_ref) > 20:
         return JsonResponse({'ok': False, 'error': 'At most 20 characters.'}, status=400)
-    if StudentRecord.objects.filter(ref_no=new_ref).exclude(pk=record.pk).exists():
-        return JsonResponse({'ok': False, 'error': f'{new_ref} is already used by another letter.'}, status=400)
     if new_ref != record.ref_no:
         record.ref_no = new_ref
         record.save(update_fields=['ref_no'])
-        log_activity(request, 'EDIT_RECORD', f"Reference number of record #{record.id} ({record.display_name}) set to {new_ref}")
+        log_activity(request, 'EDIT_RECORD', f"อว number of record #{record.id} ({record.display_name}) set to '{new_ref}'")
     draft = _refresh_draft_after_ref_change(record)
     return JsonResponse({'ok': True, 'ref_no': record.ref_no, 'draft': draft})
 
@@ -813,17 +805,17 @@ def record_detail(request, record_id):
                 return redirect('letters:record_detail', record_id=record.id)
             log_changes(request, record, new_company, new_period, request.POST.get('change_reason', ''))
 
+        # the อว number and the letter date, typed by staff and printed on the letter
         new_ref = request.POST.get('ref_number', '').strip()
-        if new_ref and new_ref != record.get_ref_no():
-            if len(new_ref) > 20:
-                messages.error(request, "The reference number is too long (20 characters at most).")
-                return redirect('letters:record_detail', record_id=record.id)
-            if StudentRecord.objects.filter(ref_no=new_ref).exclude(pk=record.pk).exists():
-                messages.error(request, f"Reference number {new_ref} is already used by another letter.")
-                return redirect('letters:record_detail', record_id=record.id)
-            record.ref_no = new_ref
-            record.save(update_fields=['ref_no'])
-            log_activity(request, 'EDIT_RECORD', f"Reference number of record #{record.id} set to {new_ref}")
+        if len(new_ref) > 20:
+            messages.error(request, "The อว number is too long (20 characters at most).")
+            return redirect('letters:record_detail', record_id=record.id)
+        record.ref_no = new_ref
+        new_date = request.POST.get('letter_date', '').strip()
+        if new_date:
+            updated_data['_letter_date'] = new_date
+        else:
+            updated_data.pop('_letter_date', None)
 
         record.data = updated_data
         record.company = _pick(updated_data, H_COMPANY) or record.company
@@ -863,7 +855,7 @@ def record_detail(request, record_id):
     raw_data = record.data or {}
     valid_keys = [
         k for k in raw_data.keys()
-        if k and not k.startswith('Unnamed') and k.lower() not in EXCLUDE_KEYS
+        if k and not k.startswith('Unnamed') and not k.startswith('_') and k.lower() not in EXCLUDE_KEYS
     ]
 
     primary_fields = [(k, raw_data[k]) for k in valid_keys if k in ALL_PRIORITY_KEYS]
@@ -874,8 +866,7 @@ def record_detail(request, record_id):
         'primary_fields': primary_fields,
         'secondary_fields': secondary_fields,
         'document': document,
-        'ref_no': record.get_ref_no(),
-        'ref_prefix': LetterSettings.load().ref_prefix,
+        'letter_date': (record.data or {}).get('_letter_date', ''),
     })
 
 
@@ -1792,7 +1783,7 @@ def template_mapping(request, template_id):
     for rec in recent_records:
         if rec.data and isinstance(rec.data, dict):
             for k in rec.data.keys():
-                if k and not k.startswith('Unnamed') and k.lower() not in EXCLUDE_KEYS:
+                if k and not k.startswith('Unnamed') and not k.startswith('_') and k.lower() not in EXCLUDE_KEYS:
                     dynamic_columns.add(k)
 
     standard_keys = {item[0] for item in AVAILABLE_SOURCE_FIELDS}
@@ -1820,7 +1811,7 @@ def template_preview(request, template_id):
         return redirect('letters:template_mapping', template_id=template_obj.id)
 
     kind = normalize_letter_type(sample_record.letter_type)
-    ref_no = sample_record.ref_no or '001'          # a preview must not use up a running number
+    ref_no = sample_record.ref_no or ''
 
     from .docgen import TemplateFileMissing
     try:

@@ -53,18 +53,8 @@ class StudentRecord(models.Model):
         return f"{self.student_id} - {self.display_name} ({self.course_id} {self.semester} #{self.times})"
 
     def get_ref_no(self):
-        """The letter's reference number. A record that has none yet gets the next running number
-        (001, 002, ...); staff can change it afterwards on the record page."""
-        if self.ref_no:
-            return self.ref_no
-        from django.db import transaction
-        with transaction.atomic():
-            LetterSettings.objects.select_for_update().filter(pk=1).first()      # one allocation at a time
-            used = [int(v) for v in StudentRecord.objects.exclude(ref_no='').values_list('ref_no', flat=True)
-                    if v.isdigit()]
-            self.ref_no = f"{(max(used) + 1 if used else 1):03d}"
-            self.save(update_fields=['ref_no'])
-        return self.ref_no
+        """The reference number (อว ...) staff typed for this letter; '' when none."""
+        return self.ref_no or ''
 
 
 class Logo(models.Model):

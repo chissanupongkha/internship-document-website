@@ -34,7 +34,7 @@
                 title="Select/Deselect All Supported Records">
             </th>
             <th class="py-2 px-2">Student</th>
-            <th class="py-2 px-2" title="Internal running number for tracking. It is not printed on the letter.">Ref. no.</th>
+            <th class="py-2 px-2" title="Printed after ที่ on the letter. Leave empty to write it by hand.">อว no.</th>
             <th class="py-2 px-2">Company / contact</th>
             <th class="py-2 px-2">Course / period</th>
             <th class="py-2 px-2">Semester</th>
@@ -60,10 +60,10 @@
             </td>
 
             <td class="py-2 px-2 whitespace-nowrap">
-              <input type="text" maxlength="20"
-                class="ref-input w-16 border border-gray-300 rounded px-1.5 py-0.5 text-xs font-mono focus:outline-none focus:ring-1 focus:ring-[#3F7A62]"
+              <input type="text" maxlength="20" placeholder="อว 78.363/…"
+                class="ref-input w-32 border border-gray-300 rounded px-1.5 py-0.5 text-xs focus:outline-none focus:ring-1 focus:ring-[#3F7A62]"
                 data-record-id="{{ r.id }}" data-original-value="{{ r.ref_no }}" value="{{ r.ref_no }}"
-                title="Change the running number of this letter" onchange="saveRefNo(this)">
+                title="อว number printed on this letter" onchange="saveRefNo(this)">
               <span class="ref-status text-[10px] block max-w-[9rem] whitespace-normal"></span>
             </td>
 
@@ -288,8 +288,8 @@ function saveRefNo(input) {
   const csrfToken = document.querySelector('input[name="csrfmiddlewaretoken"]').value;
   const notes = {
     regenerated: '✓ Saved, Word draft updated',
-    edited: 'Saved. The Word file was edited by hand and still shows the old number.',
-    signed: 'Saved. The signed copy keeps its old number.',
+    edited: 'Saved. The Word file was edited by hand and keeps the old text.',
+    signed: 'Saved. The signed copy keeps its old text.',
     failed: 'Saved, but the draft could not be rebuilt.',
     none: '✓ Saved',
   };
@@ -306,13 +306,12 @@ function saveRefNo(input) {
         input.value = data.ref_no;
         input.dataset.originalValue = data.ref_no;
         statusEl.textContent = notes[data.draft] || notes.none;
-        statusEl.className = 'ref-status text-[10px] block max-w-[9rem] whitespace-normal ' + (data.draft === 'edited' || data.draft === 'signed' || data.draft === 'failed' ? 'text-[#B7791F]' : 'text-[#3F7A62]');
-        setTimeout(() => { statusEl.textContent = ''; }, data.draft === 'regenerated' || data.draft === 'none' ? 2500 : 7000);
+        statusEl.className = 'ref-status text-[10px] block max-w-[9rem] whitespace-normal ' + (['edited', 'signed', 'failed'].includes(data.draft) ? 'text-[#B7791F]' : 'text-[#3F7A62]');
+        setTimeout(() => { statusEl.textContent = ''; }, 3000);
       } else {
         input.value = input.dataset.originalValue;
         statusEl.textContent = data.error || 'Failed';
         statusEl.className = 'ref-status text-[10px] block max-w-[9rem] whitespace-normal text-[#AD4B3D]';
-        setTimeout(() => { statusEl.textContent = ''; }, 5000);
       }
     })
     .catch(() => {

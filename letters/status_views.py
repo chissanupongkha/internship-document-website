@@ -658,6 +658,7 @@ def student_list(request):
         'year': year,
         'years': Student.objects.exclude(year='').order_by('year').values_list('year', flat=True).distinct(),
         'querystring': params.urlencode(),
+        'total': students.count(),
     })
 
 
@@ -813,6 +814,32 @@ def student_detail(request, pk):
         'student': student, 'rows': rows, 'columns': columns, 'unmatched': unmatched,
         'history': history, 'companies': companies,
     })
+
+
+@staff_required
+@require_POST
+def student_bulk_delete(request):
+    """Delete the ticked students, or every student that matches the current search / year filter."""
+    if request.POST.get('all_matching') == '1':
+        q = request.POST.get('q', '').strip()
+        year = request.POST.get('year', '').strip()
+        students = Student.objects.all()
+        if q:
+            students = students.filter(Q(student_id__icontains=q) | Q(display_name__icontains=q)
+                                       | Q(first_name__icontains=q) | Q(last_name__icontains=q))
+        if year:
+            students = students.filter(year=year)
+    else:
+        ids = [int(i) for i in request.POST.getlist('ids') if i.isdigit()]
+        students = Student.objects.filter(id__in=ids)
+    n = students.count()
+    if not n:
+        messages.warning(request, "No students were ticked.")
+    else:
+        students.delete()
+        log_activity(request, 'DELETE_STUDENT', f"Deleted {n} student(s) at once from the Students page")
+        messages.success(request, f"{n} student(s) deleted with their registrations. Request records are kept.")
+    return redirect('letters:student_list')
 
 
 @staff_required

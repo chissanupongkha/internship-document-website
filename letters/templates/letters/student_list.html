@@ -42,14 +42,29 @@
   <button class="bg-white border border-[#E1DACB] text-sm font-semibold px-4 py-2 rounded-lg hover:bg-[#FBF9F4]">Search</button>
 </form>
 
+<form method="post" action="{% url 'letters:student_bulk_delete' %}" id="bulk"
+      onsubmit="return confirm(this.dataset.msg)">
+  {% csrf_token %}
+  <input type="hidden" name="q" value="{{ q }}">
+  <input type="hidden" name="year" value="{{ year }}">
+  <input type="hidden" name="all_matching" id="allMatching" value="">
+  <div class="flex flex-wrap items-center gap-3 mb-2 text-sm">
+    <button class="bg-red-600 text-white text-xs font-semibold px-4 py-2 rounded-lg hover:opacity-90 disabled:opacity-40" id="delBtn" disabled
+            
+    {% if total > 0 %}
+    <button class="text-red-600 text-xs font-semibold underline" id="delAll"
+            onclick="document.getElementById('allMatching').value='1'; this.form.dataset.msg='Delete ALL {{ total }} student(s) that match the current search, on every page, with their registrations? Request records are kept. This cannot be undone.'">Delete all {{ total }} matching{% if q or year %} this search{% endif %}</button>
+    {% endif %}
+  </div>
 <div class="bg-white border border-[#E1DACB] rounded-xl overflow-x-auto shadow-sm">
-  <table class="w-full text-left text-xs">
+  <table data-total="{{ total }}" data-offset="{{ page.start_index|add:'-1' }}" class="w-full text-left text-xs">
     <thead class="bg-[#FBF9F4] border-b border-[#E1DACB] font-semibold text-gray-600 uppercase">
-      <tr><th class="p-3">Student ID</th><th class="p-3">Name</th><th class="p-3">Year</th><th class="p-3">Email</th><th class="p-3">Registered subjects</th><th class="p-3"></th></tr>
+      <tr><th class="p-3 w-8"><input type="checkbox" id="all" title="Tick every student on this page"></th><th class="p-3">Student ID</th><th class="p-3">Name</th><th class="p-3">Year</th><th class="p-3">Email</th><th class="p-3">Registered subjects</th><th class="p-3"></th></tr>
     </thead>
     <tbody class="divide-y divide-[#E1DACB]">
       {% for s in page %}
       <tr class="hover:bg-[#FBF9F4]/50">
+        <td class="p-3"><input type="checkbox" class="pick" name="ids" value="{{ s.id }}"></td>
         <td class="p-3 font-mono">{{ s.student_id }}</td>
         <td class="p-3"><a href="{% url 'letters:student_detail' s.id %}" class="font-medium text-blue-700 hover:underline">{{ s.display_name }}</a></td>
         <td class="p-3">{{ s.year|default:"—" }}</td>
@@ -61,18 +76,31 @@
         </td>
         <td class="p-3 text-right whitespace-nowrap">
           <a href="{% url 'letters:student_edit' s.id %}" class="text-blue-700 hover:underline mr-3">Edit</a>
-          <form method="post" action="{% url 'letters:student_delete' s.id %}" class="inline"
-                onsubmit="return confirm('Delete {{ s.student_id }} and their registrations? Request records are kept.')">
-            {% csrf_token %}<button class="text-red-600 hover:underline">Delete</button>
-          </form>
+          <button type="submit" formaction="{% url 'letters:student_delete' s.id %}" class="text-red-600 hover:underline"
+                  onclick="this.form.dataset.msg='Delete {{ s.student_id }} and their registrations? Request records are kept.'">Delete</button>
         </td>
       </tr>
       {% empty %}
-      <tr><td colspan="6" class="p-6 text-center text-gray-500">No students yet.</td></tr>
+      <tr><td colspan="7" class="p-6 text-center text-gray-500">No students yet.</td></tr>
       {% endfor %}
     </tbody>
   </table>
 </div>
+</form>
+<script>
+(function () {
+  var picks = function () { return Array.prototype.slice.call(document.querySelectorAll('.pick')); };
+  function update() {
+    var n = picks().filter(function (p) { return p.checked; }).length;
+    document.getElementById('cnt').textContent = n;
+    document.getElementById('delBtn').disabled = !n;
+  }
+  document.addEventListener('change', function (e) {
+    if (e.target.id === 'all') picks().forEach(function (p) { p.checked = e.target.checked; });
+    update();
+  });
+})();
+</script>
 
 {% if page.paginator.num_pages > 1 %}
 <div class="flex items-center justify-between mt-4 text-sm">

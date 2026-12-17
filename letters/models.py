@@ -320,8 +320,8 @@ class LetterSettings(models.Model):
     course_contact = models.TextField("Course supervisor line", blank=True, default=(
         "อาจารย์ผู้ดูแลรายวิชา อาจารย์ผศ. ดร.ศิริเพ็ญ พงษ์ไพเชฐ "
         "อีเมล์ siripen.pon@mahidol.ac.th หรือ โทรศัพท์ 083-0610496"))
-    dean_name = models.CharField(max_length=150, default="(ดร.พัฒนศักดิ์ มงคลวัฒน์)")
-    dean_title = models.CharField(max_length=200, default="คณบดีคณะเทคโนโลยีสารสนเทศและการสื่อสาร")
+    dean_name = models.CharField(max_length=150, default="(ผศ. ดร. วรรณรัช สันติอมรทัต)")
+    dean_title = models.CharField(max_length=200, default="คณบดี")
     line_spacing = models.DecimalField(max_digits=3, decimal_places=2, default=1.0)
     logo_width_cm = models.DecimalField(max_digits=3, decimal_places=1, default=2.0)
     header_gap_pt = models.PositiveSmallIntegerField(default=2)

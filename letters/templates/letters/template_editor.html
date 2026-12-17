@@ -37,12 +37,12 @@
 <div class="w-full max-w-7xl px-1 sm:px-4">
   <p class="text-xs text-gray-500 mt-2">Configuration / <a href="{% url 'letters:template_list' %}" class="hover:underline">Document templates</a> / {{ template.name }}</p>
   <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
-    <h1 class="text-2xl font-semibold">Edit {{ template.letter_type }} letter <span class="text-sm text-gray-500 font-normal">v{{ template.version }}</span>
+    <h1 class="text-2xl font-semibold">Edit {{ template.letter_type }} letter
       <span id="dirty" class="hidden ml-2 text-xs font-semibold bg-[#FDF1DC] text-[#8A5A12] rounded-full px-2 py-0.5 align-middle">Unsaved changes</span></h1>
     <div class="flex gap-2">
       <a href="{{ template.file.url }}" download class="border border-gray-300 bg-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-[#FBF9F4]">Download .docx</a>
       <a href="{% url 'letters:template_list' %}" class="border border-gray-300 bg-white rounded-lg px-4 py-2 text-sm font-semibold hover:bg-[#FBF9F4]">Cancel</a>
-      <button id="saveBtn" class="bg-[#006C6C] text-white rounded-lg px-5 py-2 text-sm font-semibold hover:bg-[#004D4D]">Save as version {{ next_version }}</button>
+      <button id="saveBtn" class="bg-[#006C6C] text-white rounded-lg px-5 py-2 text-sm font-semibold hover:bg-[#004D4D]">Save</button>
     </div>
   </div>
   <div id="err" class="hidden mb-3 rounded-lg bg-[#FBE9E5] text-[#8E2F20] text-sm px-4 py-2"></div>
@@ -147,25 +147,10 @@
       </div>
       <div class="bg-white border border-[#E1DACB] rounded-xl p-4">
         <h2 class="text-sm font-semibold text-gray-800 mb-2">What stays the same</h2>
-        <p class="text-xs text-gray-600">Font, size, margins and header come from the previous version. Saving makes a <b>new version</b>; the old one is kept and nothing is used until you activate it.</p>
+        <p class="text-xs text-gray-600">Font, size, margins and header stay as they are. <b>Save</b> replaces this template, and letters use it as soon as every tag is mapped.</p>
       </div>
       <div class="bg-white border border-[#E1DACB] rounded-xl p-4">
-        <h2 class="text-sm font-semibold text-gray-800 mb-2">History</h2>
-        <ul class="text-xs space-y-2">
-          {% for v in versions %}
-          <li class="flex items-center justify-between gap-2">
-            <span>v{{ v.version }} · {{ v.updated_at|date:"d M Y" }}{% if v.is_active %} <span class="ml-1 px-1.5 py-0.5 rounded-full bg-[#E1EEE6] text-[#1F5E4A] font-semibold">Active</span>{% endif %}{% if v.id == template.id %} <span class="text-gray-400">(editing)</span>{% endif %}</span>
-            <span class="flex gap-2 shrink-0">
-              {% if v.id != template.id %}<a href="{% url 'letters:template_editor' v.id %}" class="font-semibold text-[#006C6C] hover:underline">Open</a>{% endif %}
-              <form method="post" action="{% url 'letters:template_restore' v.id %}" onsubmit="return confirm('Copy v{{ v.version }} as a new version?')">{% csrf_token %}<button class="font-semibold text-gray-700 hover:underline">Restore</button></form>
-            </span>
-          </li>
-          {% endfor %}
-        </ul>
-        <p class="text-[11px] text-gray-500 mt-3">Restore copies that version as the newest one. Nothing is overwritten.</p>
-      </div>
-      <div class="bg-white border border-[#E1DACB] rounded-xl p-4">
-        <a href="{% url 'letters:template_preview' template.id %}" target="_blank" class="text-xs font-semibold text-[#006C6C] hover:underline">Preview this version with a sample student →</a>
+        <a href="{% url 'letters:template_preview' template.id %}" target="_blank" class="text-xs font-semibold text-[#006C6C] hover:underline">Preview with a sample student →</a>
       </div>
     </div>
   </div>

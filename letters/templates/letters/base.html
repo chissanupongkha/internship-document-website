@@ -59,7 +59,6 @@
       <div class="grp">Configuration</div>
       <a href="{% url 'letters:template_list' %}" class="mi {% if '/templates' in p %}on{% endif %}" title="Document templates"><span class="ic" hidden>D</span><span class="lb">Document templates</span></a>
       <a href="{% url 'letters:email_templates' %}" class="mi {% if '/email-templates' in p %}on{% endif %}" title="Email templates"><span class="ic" hidden>E</span><span class="lb">Email templates</span></a>
-      <a href="{% url 'letters:lettertype_list' %}" class="mi {% if 'letter-types' in p or '/mappings' in p %}on{% endif %}" title="Letter type mapping"><span class="ic" hidden>L</span><span class="lb">Letter type mapping</span></a>
       <div class="grp">Administration</div>
       <a href="{% url 'letters:user_list' %}" class="mi {% if '/accounts' in p %}on{% endif %}" title="Accounts"><span class="ic" hidden>A</span><span class="lb">Accounts</span></a>
       <a href="{% url 'letters:audit_logs' %}" class="mi {% if 'audit' in p %}on{% endif %}" title="Activity log"><span class="ic" hidden>A</span><span class="lb">Activity log</span></a>
@@ -102,6 +101,66 @@
   (function(){var s=document.getElementById("side"),k="sideMin";
   try{if(localStorage.getItem(k)==="1")s.classList.add("min")}catch(e){}
   document.getElementById("side-toggle").onclick=function(){s.classList.toggle("min");try{localStorage.setItem(k,s.classList.contains("min")?"1":"0")}catch(e){}};})();
+</script>
+<script>
+/* Row counter: a small "N rows" line under every table; follows filters that hide rows. */
+(function () {
+  function rowsOf(table) {
+    var n = 0;
+    table.querySelectorAll(':scope > tbody > tr').forEach(function (tr) {
+      if (tr.style.display === 'none' || tr.hidden) return;
+      var cells = tr.children;
+      if (cells.length === 1 && cells[0].hasAttribute('colspan')) return;   // "No ... found" row
+      n++;
+    });
+    return n;
+  }
+  function isEmptyRow(tr) { return tr.children.length === 1 && tr.children[0].hasAttribute('colspan'); }
+  function number(table) {
+    if (table.hasAttribute('data-no-index')) return;
+    var offset = Math.max(parseInt(table.dataset.offset, 10) || 0, 0);
+    var head = table.tHead && table.tHead.rows[0];
+    if (head && !head.querySelector('.row-no')) {
+      var th = document.createElement('th');
+      th.className = 'row-no p-3 w-8 text-gray-400 font-semibold';
+      th.textContent = '#';
+      head.insertBefore(th, head.firstElementChild);
+    }
+    var i = offset;
+    Array.prototype.forEach.call(table.tBodies[0].rows, function (tr) {
+      if (isEmptyRow(tr)) return;
+      var cell = tr.querySelector(':scope > .row-no');
+      if (!cell) {
+        cell = document.createElement('td');
+        cell.className = 'row-no p-3 text-gray-400 font-mono text-[11px]';
+        tr.insertBefore(cell, tr.firstElementChild);
+      }
+      if (tr.style.display === 'none' || tr.hidden) { cell.textContent = ''; return; }
+      cell.textContent = ++i;
+    });
+  }
+  function update() {
+    document.querySelectorAll('table').forEach(function (table) {
+      if (!table.tBodies.length) return;
+      number(table);
+      var n = rowsOf(table), total = parseInt(table.dataset.total, 10);
+      var cap = table.rowCountEl;
+      if (!cap) {
+        cap = document.createElement('div');
+        cap.className = 'row-count text-[11px] text-gray-500 mt-1 mb-2';
+        table.parentElement.insertAdjacentElement('afterend', cap);
+        table.rowCountEl = cap;
+      }
+      var txt = n + (n === 1 ? ' row' : ' rows');
+      if (!isNaN(total) && total !== n) txt += ' on this page · ' + total + ' in total';
+      cap.textContent = txt;
+    });
+  }
+  var t; function later() { clearTimeout(t); t = setTimeout(update, 60); }
+  ['input', 'change', 'click'].forEach(function (ev) { document.addEventListener(ev, later); });
+  document.addEventListener('DOMContentLoaded', update);
+  if (document.readyState !== 'loading') update();
+})();
 </script>
 </body>
 </html>

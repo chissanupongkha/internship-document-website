@@ -23,7 +23,7 @@
     {% csrf_token %}
 
     <div class="bg-white border border-[#E1DACB] rounded-xl shadow-sm overflow-x-auto">
-      <table class="w-full text-sm text-left border-collapse">
+      <table data-no-index class="w-full text-sm text-left border-collapse">
         <thead>
           <tr class="bg-[#FBF9F4] text-xs uppercase tracking-wider text-gray-500 border-b border-[#E1DACB]">
             <th class="py-3 px-4 w-1/4">Placeholder in Word</th>
@@ -113,19 +113,8 @@
         Preview PDF
       </a>
 
-      {% if not template.is_active %}
-      <button type="submit" form="activateForm"
-              class="bg-[#3F7A62] text-white text-sm font-semibold px-5 py-2.5 rounded-lg hover:bg-[#32624e] shadow-sm">
-        Activate template
-      </button>
-      {% endif %}
-
       <span class="text-xs text-gray-500 ml-auto"><span id="mappedCount">0</span> of <span id="totalCount">0</span> placeholders mapped</span>
     </div>
-  </form>
-
-  <form id="activateForm" action="{% url 'letters:template_activate' template.id %}" method="post">
-    {% csrf_token %}
   </form>
 </div>
 

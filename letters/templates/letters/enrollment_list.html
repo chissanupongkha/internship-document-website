@@ -26,7 +26,7 @@
 </form>
 
 <div class="bg-white border border-[#E1DACB] rounded-xl overflow-x-auto shadow-sm">
-  <table class="w-full text-left text-xs">
+  <table data-total="{{ total }}" data-offset="{{ page.start_index|add:'-1' }}" class="w-full text-left text-xs">
     <thead class="bg-[#FBF9F4] border-b border-[#E1DACB] font-semibold text-gray-600 uppercase">
       <tr><th class="p-3">Semester</th><th class="p-3">Student ID</th><th class="p-3">Name</th><th class="p-3">Year</th><th class="p-3">Subject</th><th class="p-3"></th></tr>
     </thead>

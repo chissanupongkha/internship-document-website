@@ -1451,8 +1451,9 @@ def upload_signed_by_id(request, letter_id):
 
 @staff_required
 def template_list(request):
-    from .docgen import BUILTIN_TITLES, build_tagged_letter
+    from .docgen import BUILTIN_TITLES, KIND_TO_TEMPLATE_TYPE, build_tagged_letter
     from .template_editor import mini_preview_html
+    _purge_orphan_letters()
     templates = list(LetterTemplate.objects.order_by('letter_type', '-version'))
     for t in templates:
         mappings = list(t.field_mappings.all())
@@ -1465,7 +1466,7 @@ def template_list(request):
     slugs = list(dict.fromkeys([t.letter_type for t in templates] + [lt.slug for lt in letter_types] + list(BUILTIN_TITLES)))
     for slug in slugs:
         mine = [t for t in templates if t.letter_type == slug]
-        shown = next((t for t in mine if t.is_active), mine[0] if mine else None)
+        shown = next((t for t in mine if t.is_active), mine[0] if mine else None)   # one template per letter; older copies stay hidden
         if shown is None and slug not in BUILTIN_TITLES:
             continue                                    # a letter type nobody has made a template for yet
         card = {'slug': slug, 'name': names.get(slug) or BUILTIN_TITLES.get(slug, slug), 'shown': shown,
@@ -1479,10 +1480,17 @@ def template_list(request):
         except Exception:
             logger.exception("Could not draw the template thumbnail")
             card['mini'] = ''
+        kind = {v: k for k, v in KIND_TO_TEMPLATE_TYPE.items()}.get(slug, slug)
+        lt = next((x for x in letter_types if x.slug in (slug, kind)), None)
+        card['wordings'] = list(lt.mappings.all()) if lt else []
+        card['target'] = str(lt.id) if lt else (f'builtin:{kind}' if slug in BUILTIN_TITLES else '')
         cards.append(card)
+    found = _wording_report()
     return render(request, 'letters/template_list.html', {
         'templates': templates,
         'cards': cards,
+        'todo_wordings': [f for f in found if f['status'] == 'todo'],
+        'builtin_slugs': list(BUILTIN_TITLES),
         'letter_types': letter_types,
         'update_types': _update_types(letter_types),
     })
@@ -1499,35 +1507,28 @@ def template_upload(request):
         messages.error(request, "Please select a valid, existing letter type.")
         return redirect('letters:template_list')
 
+    from .template_editor import activate_if_ready, replace_template_file
     f = request.FILES['template_file']
-    last = (LetterTemplate.objects.filter(letter_type=letter_type)
-            .order_by('-version').first())
-    template_obj = LetterTemplate.objects.create(
-        letter_type=letter_type, name=f.name, file=f,
-        version=(last.version + 1) if last else 1, is_active=False,
-    )
-    created = last is None
-
-    template_obj.file.open('rb')
-    try:
-        detected = extract_fields_from_docx(template_obj.file)
-    finally:
-        template_obj.file.close()
-
-    placeholders = detected.get('template_variables') or []
-    if not placeholders:
-        messages.warning(
-            request,
-            f"Uploaded '{f.name}', but no {{{{ tag }}}}-style placeholders were found in it."
-        )
+    if not f.name.lower().endswith('.docx'):
+        messages.error(request, "The template file must be a Word .docx file.")
         return redirect('letters:template_list')
-
-    for tag in placeholders:
-        TemplateFieldMapping.objects.get_or_create(template=template_obj, placeholder=tag)
-
-    action = 'Uploaded new version of' if not created else 'Uploaded'
-    log_activity(request, 'UPLOAD_TEMPLATE', f"{action} template '{f.name}' for '{letter_type}' v{template_obj.version}")
-    messages.success(request, f"Saved as version {template_obj.version}. Map its {len(placeholders)} field(s) before activating. Older versions are kept.")
+    existing = (LetterTemplate.objects.filter(letter_type=letter_type)
+                .order_by('-is_active', '-version').first())
+    if existing:
+        template_obj = existing
+        placeholders = replace_template_file(template_obj, f.read(), f.name)
+    else:
+        template_obj = LetterTemplate.objects.create(letter_type=letter_type, name=f.name, file=f, version=1, is_active=False)
+        placeholders = _premapped_tags(template_obj)
+    if not placeholders:
+        messages.warning(request, f"Uploaded '{f.name}', but no {{{{ tag }}}}-style placeholders were found in it.")
+        return redirect('letters:template_list')
+    ready = activate_if_ready(template_obj)
+    log_activity(request, 'UPLOAD_TEMPLATE', f"{'Replaced' if existing else 'Uploaded'} template '{f.name}' for '{letter_type}'")
+    if ready:
+        messages.success(request, "Template saved and in use.")
+        return redirect('letters:template_list')
+    messages.success(request, f"Template saved. Map its {len(placeholders)} tag(s); it is used as soon as all are mapped.")
     return redirect('letters:template_mapping', template_id=template_obj.id)
 
 
@@ -1539,16 +1540,17 @@ def template_from_builtin(request):
     if request.method != 'POST' or kind not in BUILTIN_TITLES:
         messages.error(request, "Please choose which built-in letter to edit.")
         return redirect('letters:template_list')
-    lt, _ = LetterType.objects.get_or_create(slug=kind, defaults={'display_name': BUILTIN_TITLES[kind]})
-    last = (LetterTemplate.objects.filter(letter_type=kind)
-            .order_by('-version').first())
-    ver = (last.version if last else 0) + 1
-    name = f"{kind}_builtin_v{ver}.docx"
-    t = LetterTemplate(letter_type=kind, name=name, version=ver, is_active=False)
+    from .template_editor import activate_if_ready
+    existing = LetterTemplate.objects.filter(letter_type=kind).order_by('-is_active', '-version').first()
+    if existing:
+        return redirect('letters:template_editor', template_id=existing.id)
+    name = f"{kind}.docx"
+    t = LetterTemplate(letter_type=kind, name=name, version=1, is_active=False)
     t.file.save(name, ContentFile(build_tagged_letter(kind)), save=True)
     _premapped_tags(t)
-    log_activity(request, 'UPLOAD_TEMPLATE', f"Made the built-in '{kind}' letter editable as template v{ver}")
-    messages.success(request, "The built-in letter is now an editable template (all tags are already mapped). Change it below, then save, preview and activate.")
+    activate_if_ready(t)
+    log_activity(request, 'UPLOAD_TEMPLATE', f"Made the built-in '{kind}' letter editable as a template")
+    messages.success(request, "The built-in letter is now an editable template. Change it below and press Save.")
     return redirect('letters:template_editor', template_id=t.id)
 
 
@@ -1568,8 +1570,11 @@ def _premapped_tags(t):
 
 def _update_types(letter_types):
     """Letter types that can be updated: every saved type plus the built-in letters."""
-    from .docgen import BUILTIN_TITLES
-    out = [{'slug': lt.slug, 'name': lt.display_name, 'builtin': lt.slug in BUILTIN_TITLES} for lt in letter_types]
+    from .docgen import BUILTIN_TITLES, KIND_TO_TEMPLATE_TYPE
+    # rows made only to hold wordings of a built-in letter (slug confirm / request / extension) are not extra letters
+    hidden = {k for k, v in KIND_TO_TEMPLATE_TYPE.items() if k != v}
+    out = [{'slug': lt.slug, 'name': lt.display_name, 'builtin': lt.slug in BUILTIN_TITLES}
+           for lt in letter_types if lt.slug not in hidden]
     have = {o['slug'] for o in out}
     out += [{'slug': k, 'name': title, 'builtin': True} for k, title in BUILTIN_TITLES.items() if k not in have]
     return out
@@ -1582,6 +1587,7 @@ def template_create(request):
     from .docgen import build_tagged_letter
     if request.method != 'POST':
         return redirect('letters:template_list')
+    _purge_orphan_letters()
     name = request.POST.get('display_name', '').strip()[:150]
     if not name:
         messages.error(request, "Please give the new letter type a name.")
@@ -1609,14 +1615,20 @@ def template_create(request):
         if not tags:
             messages.warning(request, f"Letter type '{name}' was created, but no {{{{ tag }}}} placeholders were found in the file.")
             return redirect('letters:template_list')
-        messages.success(request, f"Letter type '{name}' created. Check the tag mapping, then preview and activate.")
+        from .template_editor import activate_if_ready
+        if activate_if_ready(t):
+            messages.success(request, f"Template '{name}' created and in use.")
+            return redirect('letters:template_list')
+        messages.success(request, f"Template '{name}' created. Map its tags; it is used as soon as all are mapped.")
         return redirect('letters:template_mapping', template_id=t.id)
-    fname = f"{slug}_v1.docx"
+    from .template_editor import activate_if_ready
+    fname = f"{slug}.docx"
     t = LetterTemplate(letter_type=slug, name=fname, version=1, is_active=False)
     t.file.save(fname, ContentFile(build_tagged_letter('request')), save=True)
     _premapped_tags(t)
+    activate_if_ready(t)
     log_activity(request, 'UPLOAD_TEMPLATE', f"Created letter type '{name}' from the system letter")
-    messages.success(request, f"Letter type '{name}' created from the system's letter. Change the wording below, then save, preview and activate.")
+    messages.success(request, f"Template '{name}' created from the system's letter. Change the wording below and press Save.")
     return redirect('letters:template_editor', template_id=t.id)
 
 
@@ -1668,21 +1680,62 @@ def letter_settings(request):
     return render(request, 'letters/letter_settings.html', {'s': obj})
 
 
+def _wording_report():
+    """Every wording found in the uploaded files and what the system makes of it."""
+    from django.db.models import Count
+    mapped = {m.raw_text: m.letter_type.display_name
+              for m in LetterTypeMapping.objects.select_related('letter_type')}
+    short = {'confirm': 'Referral letter (ส่งตัว)', 'request': 'Request letter (ขอความอนุเคราะห์)',
+             'extension': 'Extension letter (ขอขยายระยะเวลา)'}
+    merged = {}
+    for row in (StudentRecord.objects.exclude(letter_type='').values('letter_type')
+                .annotate(n=Count('id')).order_by('-n')):
+        raw = row['letter_type'].strip()
+        if raw in merged:
+            merged[raw]['n'] += row['n']
+            continue
+        if raw in mapped:
+            status, meaning = 'ok', mapped[raw]
+        elif normalize_letter_type(raw) in BUILTIN_KINDS:
+            status, meaning = 'ok', short.get(normalize_letter_type(raw), 'Built-in letter')
+        else:
+            status, meaning = 'todo', ''
+        merged[raw] = {'raw': raw, 'n': row['n'], 'status': status, 'meaning': meaning}
+    return sorted(merged.values(), key=lambda f: (f['status'] != 'todo', -f['n']))
+
+
+def _mapping_target(value):
+    """A LetterType from the form value: its id, or 'builtin:<kind>' for one of the three built-in letters
+    (the row is created on first use)."""
+    from .docgen import BUILTIN_TITLES, KIND_TO_TEMPLATE_TYPE
+    value = str(value or '')
+    if value.startswith('builtin:'):
+        kind = value.split(':', 1)[1]
+        if kind in KIND_TO_TEMPLATE_TYPE:
+            lt, _ = LetterType.objects.get_or_create(
+                slug=kind, defaults={'display_name': BUILTIN_TITLES[KIND_TO_TEMPLATE_TYPE[kind]]})
+            return lt
+        return None
+    return LetterType.objects.filter(id=value).first() if value.isdigit() else None
+
+
+def _safe_next(request, default):
+    nxt = request.POST.get('next', '')
+    return nxt if nxt.startswith('/') and not nxt.startswith('//') else reverse(default)
+
+
 @staff_required
 def lettertype_list(request):
+    from .docgen import SUPPORTED_LETTER_TYPES
     types = LetterType.objects.prefetch_related('mappings').order_by('display_name')
-    unmapped_raw_values = (
-        StudentRecord.objects.exclude(letter_type='')
-        .values_list('letter_type', flat=True).distinct()
-    )
-    known_raw = set(LetterTypeMapping.objects.values_list('raw_text', flat=True))
-    # wordings the system already understands as a built-in letter need no mapping
-    unmapped_raw_values = sorted({v.strip() for v in unmapped_raw_values
-                                  if v.strip() not in known_raw
-                                  and normalize_letter_type(v.strip()) not in BUILTIN_KINDS})
+    found = _wording_report()
+    short = {'confirm': 'Referral letter (ส่งตัว)', 'request': 'Request letter (ขอความอนุเคราะห์)',
+             'extension': 'Extension letter (ขอขยายระยะเวลา)'}
+    builtin = [{'name': short[k], 'words': [w for w, kk in SUPPORTED_LETTER_TYPES.items() if kk == k]}
+               for k in ('request', 'confirm', 'extension')]
     return render(request, 'letters/lettertype_list.html', {
-        'types': types,
-        'unmapped_raw_values': unmapped_raw_values,
+        'types': types, 'found': found,
+        'n_todo': sum(1 for f in found if f['status'] == 'todo'), 'builtin': builtin,
     })
 
 
@@ -1736,15 +1789,14 @@ def preview_record_docx(request, record_id):
 def mapping_create(request):
     if request.method == 'POST':
         raw_text = request.POST.get('raw_text', '').strip()
-        letter_type_id = request.POST.get('letter_type_id')
-        if not raw_text or not letter_type_id:
-            messages.error(request, "Both the raw text and a letter type are required.")
+        letter_type = _mapping_target(request.POST.get('letter_type_id'))
+        if not raw_text or letter_type is None:
+            messages.error(request, "Both the wording and the letter are required.")
         else:
-            letter_type = get_object_or_404(LetterType, id=letter_type_id)
             LetterTypeMapping.objects.update_or_create(raw_text=raw_text, defaults={'letter_type': letter_type})
             log_activity(request, 'CREATE_TYPE_MAPPING', f"Mapped '{raw_text}' -> '{letter_type.slug}'")
-            messages.success(request, f"Mapped '{raw_text}' to '{letter_type.display_name}'.")
-    return redirect('letters:lettertype_list')
+            messages.success(request, f"“{raw_text}” now uses {letter_type.display_name}.")
+    return redirect(_safe_next(request, 'letters:lettertype_list'))
 
 
 @staff_required
@@ -1773,8 +1825,10 @@ def template_mapping(request, template_id):
 
             mapping.save()
 
+        from .template_editor import activate_if_ready
+        ready = activate_if_ready(template_obj)
         log_activity(request, 'MAP_TEMPLATE_FIELDS', f"Updated mapping for template #{template_obj.id}")
-        messages.success(request, "Field mapping saved.")
+        messages.success(request, "Field mapping saved." + (" Letters now use this template." if ready else " Some tags are still unmapped, so letters use the system's own layout until they are mapped."))
         return redirect('letters:template_mapping', template_id=template_obj.id)
 
     # Scan existing records to extract uploaded Excel header columns
@@ -1877,18 +1931,56 @@ def mapping_delete(request, mapping_id):
         raw_text = mapping.raw_text
         mapping.delete()
         log_activity(request, 'DELETE_TYPE_MAPPING', f"Deleted mapping for '{raw_text}'")
-        messages.success(request, f"Unmapped '{raw_text}'.")
-    return redirect('letters:lettertype_list')
+        messages.success(request, f"Removed the wording “{raw_text}”.")
+    return redirect(_safe_next(request, 'letters:lettertype_list'))
 
 
 @staff_required
 def template_delete(request, template_id):
     if request.method == 'POST':
         template_obj = get_object_or_404(LetterTemplate, id=template_id)
-        name = template_obj.name
+        name, slug = template_obj.name, template_obj.letter_type
         template_obj.delete()
+        _drop_empty_custom_letter(slug)
         log_activity(request, 'DELETE_TEMPLATE', f"Deleted template '{name}'")
         messages.success(request, f"Deleted template '{name}'.")
+    return redirect('letters:template_list')
+
+
+def _drop_empty_custom_letter(slug):
+    """A letter you created yourself disappears completely once its last version is deleted
+    (otherwise an empty letter would stay behind where nobody can see it)."""
+    from .docgen import KIND_TO_TEMPLATE_TYPE
+    builtin = set(KIND_TO_TEMPLATE_TYPE) | set(KIND_TO_TEMPLATE_TYPE.values())
+    if slug in builtin or LetterTemplate.objects.filter(letter_type=slug).exists():
+        return
+    LetterType.objects.filter(slug=slug).delete()
+
+
+def _purge_orphan_letters():
+    """Letters you created that have no template left (made by older versions of the page) are removed."""
+    for lt in LetterType.objects.all():
+        _drop_empty_custom_letter(lt.slug)
+
+
+@staff_required
+def template_letter_delete(request):
+    """Delete a whole letter from its card: every version of its template.
+    A letter you created is removed completely; a built-in letter goes back to the system layout."""
+    if request.method != 'POST':
+        return redirect('letters:template_list')
+    from .docgen import BUILTIN_TITLES
+    slug = request.POST.get('slug', '').strip()
+    versions = LetterTemplate.objects.filter(letter_type=slug)
+    n = versions.count()
+    name = LetterType.objects.filter(slug=slug).values_list('display_name', flat=True).first() or BUILTIN_TITLES.get(slug, slug)
+    versions.delete()
+    _drop_empty_custom_letter(slug)
+    log_activity(request, 'DELETE_TEMPLATE', f"Deleted letter '{name}' with {n} version(s)")
+    if slug in BUILTIN_TITLES:
+        messages.success(request, f"The custom template of '{name}' was deleted. Letters use the system layout again.")
+    else:
+        messages.success(request, f"Letter '{name}' deleted with its {n} version(s).")
     return redirect('letters:template_list')
 
 

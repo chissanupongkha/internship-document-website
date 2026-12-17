@@ -54,6 +54,7 @@ urlpatterns = [
     path('templates/<int:template_id>/mapping/', views.template_mapping, name='template_mapping'),
     path('templates/<int:template_id>/preview/', views.template_preview, name='template_preview'),
     path('templates/<int:template_id>/activate/', views.template_activate, name='template_activate'),
+    path('templates/delete-letter/', views.template_letter_delete, name='template_letter_delete'),
     path('templates/<int:template_id>/delete/', views.template_delete, name='template_delete'),
 
     # Letter Types & Raw Value Mappings
@@ -98,6 +99,7 @@ urlpatterns = [
     path('students/import/', status_views.student_import, name='student_import'),
     path('students/<int:pk>/', status_views.student_detail, name='student_detail'),
     path('students/<int:pk>/edit/', status_views.student_form, name='student_edit'),
+    path('students/delete/', status_views.student_bulk_delete, name='student_bulk_delete'),
     path('students/<int:pk>/delete/', status_views.student_delete, name='student_delete'),
     path('enrollments/', status_views.enrollment_list, name='enrollment_list'),
     path('requests/', status_views.request_manage, name='request_manage'),

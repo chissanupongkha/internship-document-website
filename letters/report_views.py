@@ -164,9 +164,14 @@ def build(params):
 
     # ---- pipeline
     stage_counts = Counter(x['stage'] for x in rows)
-    D['pipeline'] = [{'label': STAGE_INFO[s][0], 'count': stage_counts.get(s, 0),
-                      'percent': _pct(stage_counts.get(s, 0), len(rows))}
-                     for s in (STAGE_RECEIVED, STAGE_DRAFT, STAGE_SIGNED, STAGE_SENT)]
+    # Cumulative: a request that was e-mailed also counts as signed, as a draft and as received.
+    # ('exclusive' is the number that is at exactly this stage now; the donut uses it so its slices add up to the total.)
+    order = (STAGE_RECEIVED, STAGE_DRAFT, STAGE_SIGNED, STAGE_SENT)
+    D['pipeline'] = [{'label': STAGE_INFO[s][0],
+                      'count': sum(n for st, n in stage_counts.items() if st >= s),
+                      'exclusive': stage_counts.get(s, 0),
+                      'percent': _pct(sum(n for st, n in stage_counts.items() if st >= s), len(rows))}
+                     for s in order]
     stuck = [x for x in rows if x['stage'] != STAGE_SENT and x['age'] is not None and x['age'] >= f['stuck']]
     stuck.sort(key=lambda x: -x['age'])
     D['stuck'] = [{'student_id': x['r'].student_id, 'name': x['r'].display_name, 'subject': x['r'].course_id,
@@ -354,7 +359,7 @@ def _context(request):
     }
     D['maxes'] = maxes
     colors = ['#9CA3AF', '#B4772A', '#3F7A62', '#006C6C']
-    D['pipeline_gradient'] = _conic([(p['count'], colors[i]) for i, p in enumerate(D['pipeline'])])
+    D['pipeline_gradient'] = _conic([(p['exclusive'], colors[i]) for i, p in enumerate(D['pipeline'])])
     for i, p in enumerate(D['pipeline']):
         p['color'] = colors[i]
     pl = D['placement']

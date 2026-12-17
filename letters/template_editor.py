@@ -526,6 +526,53 @@ def _read(t):
     return template_bytes(t)
 
 
+def activate_if_ready(t):
+    """A letter has ONE template. It is switched on as soon as every tag is mapped (and off while some are not),
+    and any older copy of the same letter is switched off."""
+    unmapped = t.field_mappings.filter(source_type=TemplateFieldMapping.SOURCE_UNMAPPED).count()
+    if unmapped or not t.field_mappings.exists():
+        if t.is_active:                     # tags without data would print blanks: use the system layout meanwhile
+            t.is_active = False
+            t.save(update_fields=['is_active'])
+        return False
+    LetterTemplate.objects.filter(letter_type=t.letter_type).exclude(pk=t.pk).update(is_active=False)
+    if not t.is_active:
+        t.is_active = True
+        t.save(update_fields=['is_active'])
+    return True
+
+
+def replace_template_file(t, data, filename=None):
+    """Put new Word bytes into the same template (no new version). Tags that still exist keep their mapping;
+    new tags start unmapped, or mapped when they have the name of a system field."""
+    known = {tag for tag, _label in AVAILABLE_SOURCE_FIELDS}
+    old_name = t.file.name if t.file else ''
+    base = re.sub(r'(_v\d+)?\.docx$', '', os.path.basename(filename or t.name or 'template'), flags=re.I)
+    t.name = f"{base}.docx"
+    t.file.save(t.name, ContentFile(data), save=False)
+    t.version = 1
+    t.save()
+    if old_name and old_name != t.file.name:
+        try:
+            t.file.storage.delete(old_name)
+        except Exception:
+            pass
+    t.file.open('rb')
+    try:
+        tags = extract_fields_from_docx(t.file).get('template_variables') or []
+    finally:
+        t.file.close()
+    t.field_mappings.exclude(placeholder__in=tags).delete()
+    have = set(t.field_mappings.values_list('placeholder', flat=True))
+    for tag in tags:
+        if tag not in have:
+            TemplateFieldMapping.objects.create(
+                template=t, placeholder=tag,
+                source_type=TemplateFieldMapping.SOURCE_FIELD if tag in known else TemplateFieldMapping.SOURCE_UNMAPPED,
+                source_value=tag if tag in known else '')
+    return tags
+
+
 def _new_version(src, data, user_note=''):
     last = (LetterTemplate.objects.filter(letter_type=src.letter_type)
             .order_by('-version').first())
@@ -571,19 +618,18 @@ def template_editor(request, template_id):
             return JsonResponse({'ok': False, 'error': f"A tag is typed wrongly, so nothing was saved. Check that every tag looks like {{{{ name }}}}. ({e})"}, status=400)
         except Exception as e:
             return JsonResponse({'ok': False, 'error': f"Could not build the Word file: {e}"}, status=400)
-        new, tags = _new_version(t, new_data)
-        unmapped = new.field_mappings.filter(source_type=TemplateFieldMapping.SOURCE_UNMAPPED).count()
-        log_activity(request, 'EDIT_TEMPLATE', f"Edited '{t.name}' in the editor and saved version {new.version} of '{t.letter_type}'")
-        messages.success(request, f"Saved as version {new.version}." + (f" {unmapped} tag(s) still need mapping before it can be activated." if unmapped else " Every tag is mapped; you can preview and activate it."))
+        tags = replace_template_file(t, new_data)
+        unmapped = t.field_mappings.filter(source_type=TemplateFieldMapping.SOURCE_UNMAPPED).count()
+        ready = activate_if_ready(t)
+        log_activity(request, 'EDIT_TEMPLATE', f"Edited '{t.name}' in the editor ('{t.letter_type}')")
+        messages.success(request, "Saved." + (f" {unmapped} tag(s) still need mapping; letters use the system's own layout until they are mapped." if unmapped else " Letters now use this template."))
         return JsonResponse({'ok': True, 'url': request.build_absolute_uri(
-            f"/templates/{new.id}/editor/")})
+            f"/templates/{t.id}/editor/")})
 
     items, page = docx_to_items(data)
-    versions = LetterTemplate.objects.filter(letter_type=t.letter_type).order_by('-version')
-    next_version = (versions.first().version if versions else t.version) + 1
     mapped = set(t.field_mappings.exclude(source_type=TemplateFieldMapping.SOURCE_UNMAPPED).values_list('placeholder', flat=True))
     return render(request, 'letters/template_editor.html', {
-        'template': t, 'items': items, 'page': page, 'versions': versions, 'next_version': next_version,
+        'template': t, 'items': items, 'page': page,
         'tags': [{'tag': k, 'label': v} for k, v in AVAILABLE_SOURCE_FIELDS],
         'mapped': sorted(mapped), 'logos': Logo.objects.all(),
     })

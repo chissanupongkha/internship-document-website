@@ -51,7 +51,7 @@
     <button class="bg-red-600 text-white text-xs font-semibold px-4 py-2 rounded-lg hover:opacity-90 disabled:opacity-40" id="delBtn" disabled>Delete ticked (<span id="cnt">0</span>)</button>
   </div>
   <div class="bg-white border border-[#E1DACB] rounded-xl overflow-x-auto shadow-sm">
-    <table class="w-full text-left text-xs">
+    <table data-total="{{ total }}" data-offset="{{ page.start_index|add:'-1' }}" class="w-full text-left text-xs">
       <thead class="bg-[#FBF9F4] border-b border-[#E1DACB] font-semibold text-gray-600 uppercase">
         <tr><th class="p-3 w-8"><input type="checkbox" id="all" title="Tick every row on this page"></th>
             <th class="p-3">Student</th><th class="p-3">Subject</th><th class="p-3">Semester</th>
